@@ -62,3 +62,6 @@ Memento remembers what matters, knows what it doesn't know, and respects when yo
 - [ ] Video link added (≤ 3 min, viewable by anyone with the link)
 - [x] Repo public + README current (https://github.com/Enendugodwin/memento)
 - [ ] Submit on Spaces → project submission form
+
+## Submitted
+- Spaces form status: **Submitted** (Dec 29, 2026, 6:10 PM GMT+1) ? Problem statement: Open innovation ? Track: Best agent that remembers ? Demo video: https://youtu.be/VW1_6HjtuuA ? Repo: https://github.com/Enendugodwin/memento
