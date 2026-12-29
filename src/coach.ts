@@ -11,8 +11,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  DATA_DIR, activityFor, clearActivity, citationOf, daysUntil, forgetEverything, forgetFacts,
-  getFact, listFacts, logBlocked, parseExamDate, recall, resolveForgetTargets, screenSecret,
+  DATA_DIR, activityFor, clearActivity, citationOf, daysUntil, extractDates, forgetEverything, forgetFacts,
+  formatExamDate, getFact, listFacts, logBlocked, parseExamDate, recall, resolveForgetTargets, screenSecret,
   titleCase, upsertFact,
 } from "./memory.ts";
 import type { ActivityEntry, Citation, Fact, FactKey } from "./memory.ts";
@@ -128,9 +128,9 @@ export type Intent =
   | { type: "set_weak"; area: string }
   | { type: "set_strong"; area: string }
   | { type: "remove_weak"; area: string }
-  | { type: "set_style"; style: "concise" | "detailed" | "examples" }
+  | { type: "set_style"; style: "concise" | "detailed" | "examples" | "quiz-first" }
   | { type: "set_minutes"; minutes: number }
-  | { type: "set_name"; name: string }
+  | { type: "set_name"; name: string; soft?: boolean }
   | { type: "start_quiz"; areaText?: string }
   | { type: "stop_quiz" }
   | { type: "answer_quiz"; choice: number }
@@ -153,22 +153,26 @@ export function parseIntent(raw: string, activeQuiz: boolean): Intent {
   // help
   if (/^(help|commands|what can you do|how do you work|what are you)\??!?$/i.test(m)) return { type: "help" };
 
-  // forget / erase
+  // forget / erase — includes polite and indirect requests ("I no longer want you keeping my exam info")
   const forgetLike =
-    /^(?:please\s+|ok(?:ay)?[, ]+|actually[, ]+)?(?:can you\s+|could you\s+)?(?:forget|erase|delete|wipe|clear)\b/i.test(msg) ||
-    /\b(?:forget|erase|delete|wipe)\s+(?:my|that|this|everything|all|about|the|what)\b/i.test(msg) ||
-    /\b(?:don'?t|do not)\s+remember\b/i.test(msg);
+    /^(?:please\s+|ok(?:ay)?[, ]+|actually[, ]+)?(?:can you\s+|could you\s+)?(?:forget|erase|delete|remove|wipe|clear)\b/i.test(msg) ||
+    /\b(?:forget|erase|delete|remove|wipe)\s+(?:my|that|this|everything|all|about|the|what)\b/i.test(msg) ||
+    /\b(?:don'?t|do not)\s+remember\b/i.test(msg) ||
+    /\b(?:no longer|don'?t|do not|stop)\s+(?:want|need)?\s*(?:you\s+)?(?:keeping|storing|remembering|tracking|holding)\b/i.test(msg) ||
+    /\bno longer want you (?:to )?(?:keep|store|remember|know|have)\b/i.test(msg);
   if (forgetLike && !/\b(?:question|quiz|option|answer)\b/i.test(m)) {
     let target = "";
     if (/\b(?:everything|all(?:\s+of)?(?:\s+my)?(?:\s+memor(?:y|ies)|\s+data|\s+facts)?|my memory|all about me|nothing)\b/i.test(m)) target = "all";
-    else if (/\bexam\b|\btest date\b|\bdate\b/i.test(m)) target = "exam_date";
+    else if (/\bexam\b|\btest date\b|\bdate\b|\bexam information\b|\bexam info\b/i.test(m)) target = "exam_date";
     else if (/\bweak/i.test(m)) target = "weak_area";
     else if (/\bstrong/i.test(m)) target = "strong_area";
+    else if (/\b(?:study|learning)\s+preferences?\b|\bpreferences?\b/i.test(m)) target = "preferences";
     else if (/\bstyle\b|\bprefer/i.test(m)) target = "explanation_style";
     else if (/\bminutes\b|\bstudy (?:time|budget)\b|\bbudget\b/i.test(m)) target = "daily_minutes";
     else if (/\bname\b/i.test(m)) target = "name";
+    else if (/\bfirst (?:thing|fact|memory|item)\b/i.test(m)) target = "first";
     if (!target) {
-      const mm = msg.match(/(?:forget|erase|delete|wipe|clear)\s+(?:about\s+|that\s+|the\s+)?(.+?)(?:\s+please)?[.!?]*$/i);
+      const mm = msg.match(/(?:forget|erase|delete|remove|wipe|clear)\s+(?:about\s+|that\s+|the\s+)?(.+?)(?:\s+please)?[.!?]*$/i);
       target = (mm?.[1] ?? "").trim().replace(/^(?:my|that|this|the)\s+/i, "");
       if (!target) return { type: "help" };
     }
@@ -182,15 +186,20 @@ export function parseIntent(raw: string, activeQuiz: boolean): Intent {
       /^(?:when|what)\s+is\s+(?:my|the)\s+(?:exam|test)(?:\s+date)?\s*\??$/i.test(m)) {
     return { type: "recall_exam" };
   }
-  // exam date — set / update ("moved my exam to", "exam moved to")
-  const examSetMove = msg.match(/^(?:ok(?:ay)?[, ]+|actually[, ]+|so[, ]+)?(?:i\s+)?(?:moved?|changed?|rescheduled?|pushed?|shifted?|brought)\s+(?:my|the)?\s*(?:exam|test)(?:\s+date)?\s+to\s+(.+?)[.!]*$/i);
+  // exam date — set / update ("moved my exam to", "has been pushed back to", ...)
+  const examSetMove = msg.match(/^(?:ok(?:ay)?[, ]+|actually[, ]+|so[, ]+)?(?:i\s+)?(?:moved?|changed?|rescheduled?|pushed?|shifted?|brought|postponed?|delayed?|pushed back|brought forward|moved forward|pushed forward)\s+(?:my|the)?\s*(?:exam|test)(?:\s+date)?\s+(?:back\s+|forward\s+)?to\s+(.+?)[.!]*$/i);
   if (examSetMove) {
     const tail = examSetMove[1].replace(/\b(?:please|now)\b/gi, "").trim();
     return { type: "set_exam_date", date: parseExamDate(tail), raw: tail };
   }
-  const examSet = msg.match(/^(?:ok(?:ay)?[, ]+|actually[, ]+|so[, ]+)?(?:i\s+(?:have|will take|am taking|will sit|am sitting|'m taking)\s+)?(?:my|the)?\s*(?:exam|test)(?:\s+date)?\s*(?:is|was|=|:|will be|is now|now|has been moved to|has been rescheduled to|has moved to|moved to|moved|has changed to|changed to|changed|rescheduled to|rescheduled|on|for|set for|set to)\s+(.+?)[.!]*$/i);
+  const examSet = msg.match(/^(?:ok(?:ay)?[, ]+|actually[, ]+|so[, ]+)?(?:i\s+(?:have|will take|am taking|will sit|am sitting|'m taking)\s+)?(?:my|the)?\s*(?:exam|test)(?:\s+date)?\s*(?:might be|may be|could be|will probably be|is probably|is maybe|is|was|=|:|will be|is now|now|has been (?:moved|rescheduled|changed|pushed|postponed|delayed|shifted|brought)(?: back| forward)? to|has been (?:moved|rescheduled|changed|pushed|postponed|delayed|shifted)|has (?:moved|rescheduled|changed|pushed|postponed|delayed|shifted)(?: back| forward)? to|has (?:moved|rescheduled|changed|pushed|postponed|delayed|shifted)|(?:moved|rescheduled|changed|pushed|postponed|delayed|shifted)(?: back| forward)? to|moved|changed|rescheduled|on|for|set for|set to|is in)\s+(.+?)[.!]*$/i);
   if (examSet) {
     const tail = examSet[1].replace(/^(?:on|for|the)\s+/i, "").replace(/\b(?:please|now)\b/gi, "").trim();
+    return { type: "set_exam_date", date: parseExamDate(tail), raw: tail };
+  }
+  const examPostponed = msg.match(/^(?:ok(?:ay)?[, ]+|actually[, ]+|so[, ]+)?(?:my|the)?\s*(?:exam|test)(?:\s+date)?\s+(?:has been\s+|was\s+|is\s+)?(?:pushed back|postponed|delayed|moved forward|brought forward|pushed forward|moved|rescheduled|changed)\s+(?:until|to|for)\s+(.+?)[.!]*$/i);
+  if (examPostponed) {
+    const tail = examPostponed[1].trim();
     return { type: "set_exam_date", date: parseExamDate(tail), raw: tail };
   }
   const examTaking = msg.match(/^(?:i\s+)?(?:am\s+|'m\s+)?taking\s+(?:the\s+|my\s+)?(?:exam|test)\s+(?:on\s+)?(.+?)[.!]*$/i);
@@ -217,9 +226,12 @@ export function parseIntent(raw: string, activeQuiz: boolean): Intent {
   const minsM = msg.match(/(?:study|have|can do|budget|available|spend)\D{0,25}(\d{1,3})\s*(?:min|minutes)/i);
   if (minsM) return { type: "set_minutes", minutes: Number(minsM[1]) };
 
-  // explanation style preference
-  if (/(?:keep (?:it|answers?|explanations?)|prefer|style|answers? (?:should be|short|brief|concise|detailed)|explain (?:things|answers|concepts)? ?(?:in a|with|using|more)) /i.test(m + " ") ||
-      /^(?:be|talk|write) (?:more )?(?:concise|brief|short|detailed)/i.test(m)) {
+  // explanation / learning style preference
+  const wantsQuizFirst = /\b(?:ask me questions|questions? instead of (?:explaining|telling)|quiz me (?:more|first)|test me (?:more|first)|active recall)\b/i.test(m);
+  const styleCue = /(?:keep (?:it|answers?|explanations?)|prefer|style|answers? (?:should be|short|brief|concise|detailed)|explain (?:things|answers|concepts)? ?(?:in a|with|using|more))\b/i.test(m) ||
+    /^(?:be|talk|write) (?:more )?(?:concise|brief|short|detailed)/i.test(m) || wantsQuizFirst;
+  if (styleCue) {
+    if (wantsQuizFirst) return { type: "set_style", style: "quiz-first" };
     if (/\b(?:examples?|example-first|with examples?)\b/i.test(m)) return { type: "set_style", style: "examples" };
     if (/\b(?:detailed|in detail|in depth|thorough|deeper)\b/i.test(m)) return { type: "set_style", style: "detailed" };
     if (/\b(?:short|brief|concise|simple|quick|to the point)\b/i.test(m)) return { type: "set_style", style: "concise" };
@@ -233,11 +245,30 @@ export function parseIntent(raw: string, activeQuiz: boolean): Intent {
   const strongM = msg.match(/^(?:ok(?:ay)?[, ]+|actually[, ]+)?(?:i'?m|i am|im)\s+(?:now\s+)?(?:good|strong|confident|solid|comfortable|great|better)\s+(?:at|in|with|on)\s+(.+?)[.!]*$/i);
   if (strongM) return { type: "set_strong", area: strongM[1].trim() };
 
-  // weak area
+  // weak area — several natural phrasings
   const weakM = msg.match(/^(?:ok(?:ay)?[, ]+|actually[, ]+)?(?:i'?m|i am|im)\s+(?:still\s+)?(?:(?:the\s+)?weakest|weak|bad|struggling|shaky|not good)\s*(?:at|in|with|on)?\s+(.+?)[.!]*$/i);
   if (weakM) return { type: "set_weak", area: weakM[1].trim() };
   const weakM2 = msg.match(/^(?:my|the)\s+weakest\s+(?:area|topic|domain|subject)?\s*(?:is|are)\s+(.+?)[.!]*$/i);
   if (weakM2) return { type: "set_weak", area: weakM2[1].trim() };
+  const weakM3 = msg.match(/^(.+?)\s+is where i (?:keep )?(?:lose|losing|struggle|struggling|suck|am weak|need help|fall short|get stuck)/i);
+  if (weakM3) return { type: "set_weak", area: weakM3[1].trim() };
+  const weakM4 = msg.match(/^i\s+(?:keep losing|struggle|struggling|suck|need help|am weak|get stuck)\s+(?:with|in|on|at)?\s*(.+?)[.!]*$/i);
+  if (weakM4) return { type: "set_weak", area: weakM4[1].trim() };
+  const weakM5 = msg.match(/^i(?:'m| am)\s+not\s+(?:good|great|comfortable|confident)\s+(?:at|with|in|on)\s+(.+?)[.!]*$/i);
+  if (weakM5) return { type: "set_weak", area: weakM5[1].trim() };
+
+  // self-introduction ("Hi, I'm Ada." / "I'm Ada and I'm preparing for Security+.") — explicit "my name is / call me" was handled above
+  {
+    const intro = msg.match(/^(?:(?:hi|hello|hey)[,! ]+)?(?:i'?m|i am)\s+([A-Za-z][a-zA-Z'-]{1,20})(?=$|[\s,.!])(.*)$/i);
+    if (intro) {
+      const name = intro[1];
+      const notNames = new Set(["weak", "strong", "ready", "good", "bad", "struggling", "taking", "studying", "preparing", "working", "not", "still", "now", "so", "very", "really", "fine", "ok", "okay", "here", "going", "on", "at", "using", "trying", "learning", "reviewing", "behind", "ahead", "back", "confused", "stuck", "interested", "planning", "aiming", "sitting", "thinking", "done", "finished", "a", "an", "the", "just", "also", "currently", "about", "almost", "always", "already", "sorry", "sure", "afraid", "happy", "glad", "curious", "worried", "nervous", "excited", "tired", "busy", "free", "back"]);
+      const capitalised = name[0] && name[0] === name[0].toUpperCase() && name[0] !== name[0].toLowerCase();
+      if (capitalised && !notNames.has(name.toLowerCase())) {
+        return { type: "set_name", name, soft: true };
+      }
+    }
+  }
 
   // study plan (before progress/questions)
   if (/what should i (?:study|do|focus on|revise)|study plan|plan (?:my|a|the) (?:session|study)|where do i start|what next|make me a plan|give me a plan/i.test(m)) {
@@ -471,20 +502,41 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
         }
 
         case "set_exam_date": {
+          const current = byKey("exam_date");
+          const existingTxt = current ? `existing active value is ${current.display}` : "no active exam date";
+          // Decision layer: refuse hedged / ambiguous statements instead of guessing or overwriting.
+          if (/\b(?:might|maybe|probably|possibly|perhaps|not sure|unsure|thinking about|tentative)\b/i.test(message) && !/\b(?:confirmed|definitely|sure it'?s|it is)\b/i.test(message)) {
+            step({ kind: "memory.decision", label: "CLARIFY — hedged statement not stored", detail: `target=exam_date · ${existingTxt} · proposed="${intent.raw}" · confidence=low`, ok: true });
+            reply.text = `That sounds tentative, so I won't store it as a fact${current ? ` — your exam is still ${current.display}` : ""}. Tell me the confirmed date (for example "My exam is on 5 March 2027") and I'll remember it.`;
+            break;
+          }
+          const foundDates = extractDates(intent.raw);
+          if (foundDates.length > 1) {
+            const shown = foundDates.map((d) => formatExamDate(d)).join(" and ");
+            step({ kind: "memory.decision", label: "CLARIFY — multiple dates found", detail: `target=exam_date · ${existingTxt} · candidates=${foundDates.join(", ")}`, ok: true });
+            reply.text = `I found more than one date there — ${shown}. Which one is your exam date? I won't guess between them${current ? `; right now I have ${current.display}` : ""}.`;
+            break;
+          }
           if (!intent.date) {
-            reply.text = `I couldn't read a date in "${intent.raw}". Try one like "20 Jan 2027", "January 20, 2027" or "2027-01-20" — I'll store exactly what you confirm.`;
+            const relative = /\b(?:next|this|coming)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|month)\b|\btomorrow\b|\bin\s+\d+\s+(?:day|days|week|weeks|month|months)\b|\bend of (?:the )?(?:week|month)\b|\bsoon\b|\blater\b/i.test(intent.raw);
+            step({ kind: "memory.decision", label: "CLARIFY — no exact calendar date", detail: `target=exam_date · ${existingTxt} · raw="${intent.raw}"`, ok: true });
+            reply.text = relative
+              ? `I don't want to guess a relative date like "${intent.raw}". Give me the calendar date — e.g. "5 March 2027" — and I'll remember exactly that.`
+              : `I couldn't read an exact date in "${intent.raw}". Try one like "20 Jan 2027", "January 20, 2027" or "2027-01-20" — I'll store exactly what you confirm.`;
             break;
           }
           const res = await upsertFact(userId, "exam_date", intent.date, { sessionId });
           const fact = res.fact;
           const days = daysUntil(intent.date);
           const timeNote = days >= 0 ? `That's ${days} day${days === 1 ? "" : "s"} from today.` : "Heads up: that date is already in the past — double-check it.";
+          const action = res.status === "created" ? "CREATE" : res.status === "updated" ? "UPDATE" : "NOOP";
+          step({ kind: "memory.decision", label: `${action} exam_date`, detail: `incoming="${intent.raw}" → ${fact.display} · ${existingTxt} · explicit statement, date validated`, ok: true });
           if (res.status === "created") reply.text = `Got it — I'll remember your exam is on ${fact.display}. ${timeNote}`;
           else if (res.status === "updated") reply.text = `Updated. Your exam date moved from ${res.previous!.display} to ${fact.display}. ${timeNote}`;
           else reply.text = `Your exam is already stored as ${fact.display}. ${timeNote}`;
           reply.citations = [citationOf(fact)];
           reply.memoryChanged = res.status !== "unchanged";
-          step({ kind: "memory.write", label: `Omega Memory ${res.status}`, detail: `exam_date = ${intent.date} (${fact.id})`, ok: true });
+          step({ kind: "memory.write", label: `Omega Memory ${res.status}`, detail: `exam_date = ${intent.date} · rev ${fact.revision} (${fact.id})`, ok: true });
           break;
         }
 
@@ -529,11 +581,14 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
             reply.text = `I couldn't map "${intent.area}" to a Security+ area yet. Try one of: general security concepts, threats & vulnerabilities, security architecture, security operations, or program & risk.`;
             break;
           }
+          const existingWeak = byKey("weak_area");
           const existingStrong = byKey("strong_area");
           if (existingStrong && existingStrong.area?.domain === resolved.domain && (existingStrong.area?.topic ?? "") === (resolved.topic ?? "")) {
             await forgetFacts(userId, [existingStrong], "moved from strong to weak");
             step({ kind: "memory.forget", label: "removed conflicting strong area", detail: existingStrong.id, ok: true });
           }
+          const weakAction = existingWeak ? (existingWeak.value === resolved.label ? "NOOP" : "UPDATE") : "CREATE";
+          step({ kind: "memory.decision", label: `${weakAction} weak_area`, detail: `incoming="${intent.area}" → ${resolved.label} (${resolved.domain}${resolved.topic ? "/" + resolved.topic : ""}) · existing=${existingWeak?.display ?? "none"}`, ok: true });
           const res = await upsertFact(userId, "weak_area", resolved.label, { sessionId, area: { domain: resolved.domain, topic: resolved.topic } });
           const fact = res.fact;
           reply.text = res.status === "updated"
@@ -554,6 +609,7 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
             break;
           }
           const existingWeak = byKey("weak_area");
+          const existingStrong = byKey("strong_area");
           const weakMatches = existingWeak && existingWeak.area?.domain === resolved.domain && (existingWeak.area?.topic ?? "") === (resolved.topic ?? "");
           let weakNote = "";
           if (weakMatches) {
@@ -561,6 +617,8 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
             weakNote = ` I also removed ${existingWeak.display} from your weak areas.`;
             step({ kind: "memory.forget", label: "resolved weak area removed", detail: `${existingWeak.id}`, ok: true });
           }
+          const strongAction = existingStrong ? (existingStrong.value === resolved.label ? "NOOP" : "UPDATE") : "CREATE";
+          step({ kind: "memory.decision", label: `${strongAction} strong_area${weakMatches ? " + DELETE weak_area" : ""}`, detail: `incoming="${intent.area}" → ${resolved.label} · existing strong=${existingStrong?.display ?? "none"}${weakMatches ? ` · resolved conflict with weak=${existingWeak!.display}` : ""}`, ok: true });
           const res = await upsertFact(userId, "strong_area", resolved.label, { sessionId, area: { domain: resolved.domain, topic: resolved.topic } });
           const fact = res.fact;
           reply.text = (res.status === "updated"
@@ -588,10 +646,18 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
         }
 
         case "set_style": {
+          const cur = byKey("explanation_style");
+          const styleHuman: Record<string, string> = {
+            concise: "short and concise",
+            detailed: "detailed",
+            examples: "example-led",
+            "quiz-first": "quiz-first (questions before explanations)",
+          };
+          step({ kind: "memory.decision", label: `${cur ? (cur.value === intent.style ? "NOOP" : "UPDATE") : "CREATE"} explanation_style`, detail: `incoming style=${intent.style} · existing=${cur?.display ?? "none"}`, ok: true });
           const res = await upsertFact(userId, "explanation_style", intent.style, { sessionId });
           reply.text = res.status === "unchanged"
-            ? `Your explanation style is already ${intent.style}.`
-            : `Got it — I'll keep explanations ${intent.style}.`;
+            ? `Your explanation style is already ${styleHuman[intent.style] ?? intent.style}.`
+            : `Got it — I'll keep explanations ${styleHuman[intent.style] ?? intent.style}.`;
           reply.citations = [citationOf(res.fact)];
           reply.memoryChanged = res.status !== "unchanged";
           break;
@@ -613,7 +679,16 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
         }
 
         case "set_name": {
+          const existing = byKey("name");
+          // Identity guard: a casual "Hi, I'm Chidi" must not silently rename Ada's profile and leak Ada's memories to Chidi.
+          if (intent.soft && existing && existing.value.toLowerCase() !== intent.name.toLowerCase()) {
+            step({ kind: "memory.decision", label: "CLARIFY — different learner name on this profile", detail: `existing name=${existing.value} · incoming=${intent.name} · no write (identity isolation)`, ok: true });
+            reply.text = `This learner profile is saved for ${existing.value}, so I won't quietly mix it with someone else's memories. Click "New learner" (top-left) to start a fresh profile for ${intent.name}, or say "call me ${intent.name}" if you're ${existing.value} and want to rename this profile.`;
+            break;
+          }
+          const action = existing ? (existing.value === intent.name ? "NOOP" : "UPDATE") : "CREATE";
           const res = await upsertFact(userId, "name", intent.name, { sessionId });
+          step({ kind: "memory.decision", label: `${action} name`, detail: `incoming=${intent.name} · ${existing ? `existing=${existing.value}` : "no existing name"}`, ok: true });
           reply.text = res.status === "updated" ? `Updated — I'll call you ${intent.name} from now on.` : `Nice to meet you, ${intent.name} — I'll remember that.`;
           reply.citations = [citationOf(res.fact)];
           reply.memoryChanged = res.status !== "unchanged";
@@ -623,6 +698,7 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
         case "forget": {
           doPolish = false;
           const targets = await resolveForgetTargets(userId, intent.target);
+          step({ kind: "memory.decision", label: targets.length ? `DELETE ${targets.length} record${targets.length === 1 ? "" : "s"}` : "NOOP — nothing matched", detail: `request="${intent.target}" · matches=[${targets.map((f) => f.key).join(", ")}] · untouched=[${facts.filter((f) => !targets.some((t) => t.id === f.id)).map((f) => f.key).join(", ")}]`, ok: true });
           if (!targets.length) {
             reply.text = "I don't have anything stored for that, so there's nothing to erase.";
             break;

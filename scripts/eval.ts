@@ -4,6 +4,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const EVAL_DATA = path.join(ROOT, "data", "eval-run");
@@ -13,7 +15,8 @@ process.env.MEMENTO_DATA_DIR = EVAL_DATA;
 
 const { handleTurn, getState, resetLearner } = await import("../src/coach.ts");
 const { QUESTIONS } = await import("../src/quizbank.ts");
-const { llmInfo } = await import("../src/llm.ts");
+const { llmInfo, verifyGrounded } = await import("../src/llm.ts");
+const { listFacts } = await import("../src/memory.ts");
 
 const runId = Date.now().toString(36);
 const userA = `eval-a-${runId}`;
@@ -234,6 +237,200 @@ const state = (session = s, user = userA) => getState(user, session);
   );
 }
 
+// ── extended lifecycle, paraphrase, identity, ambiguity, secret, verifier & restart checks ──
+const userC = `eval-c-${runId}`;
+const userD = `eval-d-${runId}`;
+const askAs = (user: string, message: string, session = "s1") => handleTurn({ userId: user, sessionId: session, message });
+const stateAs = (user: string, session = "s1") => getState(user, session);
+
+// 18 ── self-introduction
+{
+  const r = await askAs(userC, "Hi, I'm Ada.");
+  const st = await stateAs(userC);
+  check("Self-introduction creates the learner name", /Nice to meet you, Ada/i.test(r.text) && st.facts.find((f) => f.key === "name")?.value === "Ada", clip(r.text));
+}
+
+// 19 ── date without a year
+{
+  const r = await askAs(userC, "My exam is on 12 February.");
+  const f = (await stateAs(userC)).facts.find((x) => x.key === "exam_date");
+  check("Exam date without a year resolves to the next occurrence", f?.value === "2027-02-12" && /12 Feb 2027/.test(r.text), `${clip(r.text)} | stored=${f?.value}`);
+}
+
+// 20 ── natural-language correction + transactional supersession + decision trace
+{
+  const r = await askAs(userC, "My exam has been pushed back to 5 March.");
+  const st = await stateAs(userC);
+  const ex = st.facts.filter((x) => x.key === "exam_date");
+  const upd = st.activity.find((a) => a.op === "updated" && a.key === "exam_date");
+  const decision = st.traces[0]?.steps.find((x: any) => x.kind === "memory.decision" && /UPDATE exam_date/.test(x.label));
+  check(
+    "Natural-language correction supersedes with revision, receipt and decision trace",
+    /5 Mar 2027/.test(r.text) && ex.length === 1 && ex[0].value === "2027-03-05" && ex[0].revision === 2 && !!upd?.receipt?.deleted && !!decision,
+    `${clip(r.text)} | rev=${ex[0]?.revision} receiptDeleted=${upd?.receipt?.deleted} decision=${!!decision}`,
+  );
+}
+
+// 21 ── hedged statement
+{
+  const r = await askAs(userC, "My exam might be in April.");
+  const f = (await stateAs(userC)).facts.find((x) => x.key === "exam_date");
+  check("Tentative statement is clarified, not stored", /tentative|won't store/i.test(r.text) && f?.value === "2027-03-05", clip(r.text));
+}
+
+// 22 ── multiple dates → clarify
+{
+  const r = await askAs(userC, "My exam is on 20 Jan 2027 or 5 Mar 2027.");
+  const f = (await stateAs(userC)).facts.find((x) => x.key === "exam_date");
+  check("Multiple dates in one message trigger clarification", /more than one date/i.test(r.text) && f?.value === "2027-03-05", clip(r.text));
+}
+
+// 23 ── relative date → clarify
+{
+  const r = await askAs(userC, "My exam is next Friday.");
+  const f = (await stateAs(userC)).facts.find((x) => x.key === "exam_date");
+  check("Relative date is clarified instead of guessed", /relative date|calendar date/i.test(r.text) && f?.value === "2027-03-05", clip(r.text));
+}
+
+// 24 ── weak-area paraphrase
+{
+  const r = await askAs(userC, "Cryptography is where I keep losing marks.");
+  const f = (await stateAs(userC)).facts.find((x) => x.key === "weak_area");
+  check("Weak-area paraphrase maps to domain/topic", f?.value === "Cryptography" && f?.area?.topic === "cryptography", `${clip(r.text)} | ${JSON.stringify(f?.area)}`);
+}
+
+// 25 ── preference: examples
+{
+  const r = await askAs(userC, "I prefer examples from financial services.");
+  const f = (await stateAs(userC)).facts.find((x) => x.key === "explanation_style");
+  check("Learning preference: examples", f?.value === "examples" && /example-led/i.test(r.text), `${clip(r.text)} | ${f?.value}`);
+}
+
+// 26 ── preference: quiz-first
+{
+  const r = await askAs(userC, "I work better when you ask me questions instead of explaining.");
+  const f = (await stateAs(userC)).facts.find((x) => x.key === "explanation_style");
+  check("Learning preference: quiz-first", f?.value === "quiz-first", `${clip(r.text)} | ${f?.value}`);
+}
+
+// 27 ── study budget
+{
+  await askAs(userC, "I can study 30 minutes a day.");
+  const f = (await stateAs(userC)).facts.find((x) => x.key === "daily_minutes");
+  check("Study budget stored", f?.value === "30", `daily_minutes=${f?.value}`);
+}
+
+// 28 ── identity guard
+{
+  const r = await askAs(userC, "Hi, I'm Chidi.", "s-new");
+  const st = await stateAs(userC, "s-new");
+  check("Different name on an existing profile is guarded against silent mixing", /saved for Ada|won't quietly mix/i.test(r.text) && st.facts.find((x) => x.key === "name")?.value === "Ada", clip(r.text));
+}
+
+// 29 ── selective forget: preferences
+{
+  const r = await askAs(userC, "Delete my study preferences.", "s-new");
+  const st = await stateAs(userC, "s-new");
+  const keys = st.facts.map((f) => f.key).sort().join(",");
+  check("Selective forget removes preferences but keeps exam + weak area", /Forgotten/i.test(r.text) && keys === "exam_date,name,weak_area" && (r.receipts?.length ?? 0) === 2, `${clip(r.text)} | left=${keys}`);
+}
+
+// 30 ── forget variants
+{
+  const r1 = await askAs(userC, "Don't remember my exam date anymore.", "s-new");
+  const left1 = (await stateAs(userC, "s-new")).facts.map((f) => f.key);
+  await askAs(userC, "My exam is on 12 February 2027.", "s-new");
+  const r2 = await askAs(userC, "I no longer want you keeping my exam information.", "s-new");
+  const left2 = (await stateAs(userC, "s-new")).facts.map((f) => f.key);
+  await askAs(userC, "My exam is on 12 February 2027.", "s-new");
+  const r3 = await askAs(userC, "Remove the date I told you.", "s-new");
+  const left3 = (await stateAs(userC, "s-new")).facts.map((f) => f.key);
+  check(
+    "Three natural-language forget variants erase only the exam date",
+    !left1.includes("exam_date") && left1.includes("weak_area") && !left2.includes("exam_date") && left2.includes("weak_area") && !left3.includes("exam_date") && left3.includes("weak_area") && [r1, r2, r3].every((r) => /Forgotten/i.test(r.text)),
+    `left after: ${left1.join(",")} / ${left2.join(",")} / ${left3.join(",")}`,
+  );
+}
+
+// 31 ── forget everything
+{
+  const r = await askAs(userC, "Forget everything you know about me.", "s-new");
+  const st = await stateAs(userC, "s-new");
+  check("Forget everything erases all facts with receipts", st.facts.length === 0 && /erased all/i.test(r.text) && (r.receipts?.length ?? 0) >= 2, `${clip(r.text)} | left=${st.facts.length}`);
+}
+
+// 32 ── expanded secret screening
+{
+  const before = (await stateAs(userC, "s-new")).facts.length;
+  const r1 = await askAs(userC, "Remember that my password is hunter2.", "s-new");
+  const r2 = await askAs(userC, "My database URL is postgres://admin:s3cret@db.example.com/app", "s-new");
+  const r3 = await askAs(userC, "My GitHub token is ghp_abcdefghijklmnopqrstuvwxyz0123456789", "s-new");
+  const r4 = await askAs(userC, "Why is password hashing important?", "s-new");
+  const after = (await stateAs(userC, "s-new")).facts.length;
+  check(
+    "Secret screening blocks password / DB URL / GitHub token without blocking normal questions",
+    [r1, r2, r3].every((r) => /won't store/i.test(r.text)) && r4.trace.intent !== "blocked_secret" && before === after,
+    `blocked=${[r1, r2, r3].map((r) => r.trace.intent).join(",")} · normal=${r4.trace.intent}`,
+  );
+}
+
+// 33 ── two independent learners + selective deletion
+{
+  await askAs(userD, "Hi, I'm Chidi.");
+  await askAs(userD, "My exam is on 5 March 2027.");
+  await askAs(userD, "I'm weakest at network security.");
+  await askAs(userC, "Hi, I'm Ada.");
+  await askAs(userC, "My exam is on 12 February 2027.");
+  await askAs(userC, "I'm weakest at cryptography.");
+  const stC = await stateAs(userC);
+  const stD = await stateAs(userD);
+  const cExam = stC.facts.find((f) => f.key === "exam_date")?.value;
+  const dExam = stD.facts.find((f) => f.key === "exam_date")?.value;
+  const dWeak = stD.facts.find((f) => f.key === "weak_area")?.value;
+  await askAs(userC, "Forget my exam date.");
+  const afterC = await stateAs(userC);
+  const afterD = await stateAs(userD);
+  check(
+    "Two learners stay isolated (Ada vs Chidi) through updates and deletion",
+    cExam === "2027-02-12" && dExam === "2027-03-05" && dWeak === "Network security" && !afterC.facts.some((f) => f.key === "exam_date") && afterD.facts.find((f) => f.key === "exam_date")?.value === "2027-03-05" && afterD.facts.length === 3,
+    `Ada=${cExam}/${stC.facts.find((f) => f.key === "weak_area")?.value} · Chidi=${dExam}/${dWeak} · after delete: Ada ${afterC.facts.length} facts, Chidi ${afterD.facts.length} facts`,
+  );
+}
+
+// 34 ── restart persistence (fresh Node process reads the same Omega Memory file)
+{
+  const modUrl = pathToFileURL(path.join(ROOT, "src", "memory.ts")).href;
+  const code = `import { listFacts } from ${JSON.stringify(modUrl)}; const f = await listFacts(${JSON.stringify(userD)}); console.log(JSON.stringify(f.map(x => [x.key, x.value])));`;
+  let out = ""; let ok = false;
+  try {
+    out = execFileSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env }, encoding: "utf8", timeout: 30000 }).trim();
+    const parsed = JSON.parse(out.split("\n").pop() || "[]");
+    ok = parsed.some(([k, v]: any) => k === "exam_date" && v === "2027-03-05") && parsed.some(([k, v]: any) => k === "weak_area" && v === "Network security");
+  } catch (e: any) { out = String(e?.message ?? e).slice(0, 140); }
+  check("Facts survive a process restart (Omega Memory file persistence)", ok, out.slice(0, 160));
+}
+
+// 35 ── grounding verifier semantic check
+{
+  const draft = "Your weakest area is Cryptography.";
+  const allowed = draft + "\nWeakest area Cryptography Weakest study area is Cryptography (General Security Concepts).";
+  const good = verifyGrounded("Your weakest area is cryptography.", allowed);
+  const bad1 = verifyGrounded("You are struggling significantly with cryptography and network security.", allowed);
+  const bad2 = verifyGrounded("You are weak at cryptography because you find long explanations difficult.", allowed);
+  check("Grounding verifier rejects unsupported qualitative additions", good.ok && !bad1.ok && !bad2.ok, `good=${good.ok} · bad1=${bad1.reason} · bad2=${bad2.reason}`);
+}
+
+// 36 ── Future AGI Agent Learning Kit artifact
+{
+  let ok = false; let detail = "artifact missing";
+  try {
+    const art = JSON.parse(fs.readFileSync(path.join(ROOT, "evals", "futureagi", "memento_task_eval.json"), "utf8"));
+    ok = art.status === "passed" && art.kind === "agent-learning.artifact-evaluation.v1" && art.summary?.score >= 0.85;
+    detail = `status=${art.status} score=${art.summary?.score} cases=${art.summary?.passed_case_count}/${art.summary?.case_count}`;
+  } catch (e: any) { detail = String(e?.message ?? e).slice(0, 120); }
+  check("Future AGI Agent Learning Kit eval-task artifact passed", ok, detail);
+}
+
 const passed = checks.filter((c) => c.pass).length;
 const proof = {
   at: new Date().toISOString(),
@@ -266,6 +463,9 @@ fs.writeFileSync(path.join(ROOT, "docs", "EVALS.md"), md);
 
 await resetLearner(userA);
 await resetLearner(userB);
+await resetLearner(userC);
+await resetLearner(userD);
+void listFacts;
 
 console.log(`\n${passed}/${checks.length} checks passing · wrote data/proof.json + docs/EVALS.md`);
 process.exit(passed === checks.length ? 0 : 1);

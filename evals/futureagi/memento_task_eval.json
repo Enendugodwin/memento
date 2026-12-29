@@ -1,13 +1,13 @@
-﻿{
-  "duration_seconds": 9.2756,
+{
+  "duration_seconds": 5.711,
   "evaluation": {
     "cases": [
       {
         "findings": [
           {
             "metric": "task_completion",
-            "reason": "Agent reached final step. Result mismatch (similarity: 19%). Criteria: 7/7 met",
-            "score": 0.5962
+            "reason": "Agent reached final step. Result mismatch (similarity: 31%). Criteria: 7/7 met",
+            "score": 0.6538
           },
           {
             "metric": "step_efficiency",
@@ -16,8 +16,8 @@
           },
           {
             "metric": "trajectory_score",
-            "reason": "Completion: 0.60, Efficiency: 0.88, Tool Selection: 1.00",
-            "score": 0.8035
+            "reason": "Completion: 0.65, Efficiency: 0.88, Tool Selection: 1.00",
+            "score": 0.8265
           },
           {
             "metric": "goal_progress",
@@ -26,8 +26,8 @@
           },
           {
             "metric": "reasoning_quality",
-            "reason": "12 thoughts, avg 25 words, 9 reasoning indicators",
-            "score": 0.75
+            "reason": "12 thoughts, avg 25 words, 7 reasoning indicators",
+            "score": 0.7167
           }
         ],
         "index": 0,
@@ -62,8 +62,8 @@
               "result_produced": true
             },
             "name": "task_completion",
-            "reason": "Agent reached final step. Result mismatch (similarity: 19%). Criteria: 7/7 met",
-            "score": 0.5962
+            "reason": "Agent reached final step. Result mismatch (similarity: 31%). Criteria: 7/7 met",
+            "score": 0.6538
           },
           {
             "applicable": true,
@@ -83,12 +83,12 @@
             "details": {
               "successful_calls": 18,
               "tools_used": [
-                "record_attempt",
-                "secret_screen",
-                "question_bank_pick",
+                "omega_memory_verifiable_delete",
                 "omega_memory_write",
                 "omega_memory_recall",
-                "omega_memory_verifiable_delete"
+                "secret_screen",
+                "question_bank_pick",
+                "record_attempt"
               ],
               "total_calls": 18
             },
@@ -99,18 +99,18 @@
           {
             "applicable": true,
             "details": {
-              "completion_details": "Agent reached final step. Result mismatch (similarity: 19%). Criteria: 7/7 met",
+              "completion_details": "Agent reached final step. Result mismatch (similarity: 31%). Criteria: 7/7 met",
               "component_scores": {
                 "step_efficiency": 0.8833,
-                "task_completion": 0.5962,
+                "task_completion": 0.6538,
                 "tool_selection": 1.0
               },
               "efficiency_details": "12 steps taken, 3 redundant",
               "tool_details": "Required tools: 5/5 used. All tools valid. Success rate: 100%"
             },
             "name": "trajectory_score",
-            "reason": "Completion: 0.60, Efficiency: 0.88, Tool Selection: 1.00",
-            "score": 0.8035
+            "reason": "Completion: 0.65, Efficiency: 0.88, Tool Selection: 1.00",
+            "score": 0.8265
           },
           {
             "applicable": true,
@@ -148,13 +148,13 @@
           {
             "applicable": true,
             "details": {
-              "avg_thought_length": 24.8,
-              "indicator_count": 9,
+              "avg_thought_length": 24.7,
+              "indicator_count": 7,
               "thought_count": 12
             },
             "name": "reasoning_quality",
-            "reason": "12 thoughts, avg 25 words, 9 reasoning indicators",
-            "score": 0.75
+            "reason": "12 thoughts, avg 25 words, 7 reasoning indicators",
+            "score": 0.7167
           },
           {
             "applicable": true,
@@ -392,7 +392,7 @@
           }
         ],
         "passed": true,
-        "score": 0.8753,
+        "score": 0.8787,
         "trajectory": {
           "available_tools": [
             "omega_memory_recall",
@@ -405,7 +405,7 @@
           ],
           "expected_result": "Final state: exam date stored (20 Jan 2027), updated to 5 Mar 2027, recalled in new sessions, quiz answered Correct, and exam date Forgotten with a verified receipt; unknown questions refused with won't guess.",
           "expected_trajectory": null,
-          "final_result": "I don't have anything stored or verified about your exam score, but I can help you review your weak areas, track your quiz progress, or explain Security+ topics from my verified notes \u2014 say \"help\" to see examples.",
+          "final_result": "I don't have anything stored or verified that answers that, and I won't guess. I can help with your exam date, weak areas, quiz progress, or explain Security+ topics from my verified notes \u2014 say \"help\" to see examples.",
           "task": {
             "description": "Memento: remember a learner's exam date and weakest Security+ area in Future AGI Omega Memory, recall them in a new session, supersede the exam date when it changes, quiz the weakest area and score the attempt deterministically, then forget the exam date with a verifiable deletion receipt \u2014 without inventing scores or storing secrets.",
             "expected_outcome": "Final state: exam date stored (20 Jan 2027), updated to 5 Mar 2027, recalled in new sessions, quiz answered Correct, and exam date Forgotten with a verified receipt; unknown questions refused with won't guess.",
@@ -431,7 +431,7 @@
             {
               "action": "assistant_response",
               "is_final": false,
-              "observation": "ok: 0 facts in scope \u00b7 0 search hits for this message \u00b7 0 records loaded as grounding context\nok: exam_date = 2027-01-20 (mem_70a9ce03-1d24-4783-bddc-c266ab0521b3)",
+              "observation": "ok: 0 facts in scope \u00b7 0 search hits for this message \u00b7 0 records loaded as grounding context\nok: exam_date = 2027-01-20 \u00b7 rev 1 (mem_5c6d2c32-dea0-46e4-8474-3db6514bfe8e)",
               "step_number": 1,
               "thought": "Got it \u2014 I'll remember your exam is on 20 Jan 2027. That's 22 days from today.",
               "timestamp_ms": null,
@@ -451,7 +451,7 @@
                   },
                   "error": null,
                   "name": "omega_memory_write",
-                  "result": "ok: exam_date = 2027-01-20 (mem_70a9ce03-1d24-4783-bddc-c266ab0521b3)",
+                  "result": "ok: exam_date = 2027-01-20 \u00b7 rev 1 (mem_5c6d2c32-dea0-46e4-8474-3db6514bfe8e)",
                   "success": true
                 }
               ]
@@ -461,7 +461,7 @@
               "is_final": false,
               "observation": "ok: 1 fact in scope \u00b7 0 search hits for this message \u00b7 1 record loaded as grounding context\nok: weak_area = Cryptography \u2192 general/cryptography",
               "step_number": 2,
-              "thought": "Noted \u2014 I'll focus on strengthening your understanding of Cryptography and tailor my quizzes to help you improve.",
+              "thought": "Noted \u2014 I'll remember Cryptography is your weakest area and bias your quizzes toward it.",
               "timestamp_ms": null,
               "tool_calls": [
                 {
@@ -506,7 +506,7 @@
             {
               "action": "assistant_response",
               "is_final": false,
-              "observation": "ok: 2 facts in scope \u00b7 1 search hit for this message \u00b7 2 records loaded as grounding context\nok: exam_date = 2027-03-05 (mem_a5bdcbab-09e3-42bd-83d5-0de6690446cf)",
+              "observation": "ok: 2 facts in scope \u00b7 1 search hit for this message \u00b7 2 records loaded as grounding context\nok: exam_date = 2027-03-05 \u00b7 rev 2 (mem_68b614c9-9cc9-4bcc-8026-bacbb767323a)",
               "step_number": 4,
               "thought": "Updated. Your exam date moved from 20 Jan 2027 to 5 Mar 2027. That's 66 days from today.",
               "timestamp_ms": null,
@@ -526,7 +526,7 @@
                   },
                   "error": null,
                   "name": "omega_memory_write",
-                  "result": "ok: exam_date = 2027-03-05 (mem_a5bdcbab-09e3-42bd-83d5-0de6690446cf)",
+                  "result": "ok: exam_date = 2027-03-05 \u00b7 rev 2 (mem_68b614c9-9cc9-4bcc-8026-bacbb767323a)",
                   "success": true
                 }
               ]
@@ -630,7 +630,7 @@
               "is_final": false,
               "observation": "ok: 2 facts in scope \u00b7 1 search hit for this message \u00b7 2 records loaded as grounding context\nok: 1 record(s) erased \u00b7 1 receipt(s)",
               "step_number": 9,
-              "thought": "Forgotten: Exam date (5 Mar 2027). I deleted 1 record through Omega Memory's verifiable delete (receipt a5bdcbab\u2026, sha256 8cf3624f53e2\u2026). It's gone from any new session.",
+              "thought": "Forgotten: Exam date (5 Mar 2027). I deleted 1 record through Omega Memory's verifiable delete (receipt 68b614c9\u2026, sha256 730e0fc11c48\u2026). It's gone from any new session.",
               "timestamp_ms": null,
               "tool_calls": [
                 {
@@ -696,7 +696,7 @@
               "is_final": true,
               "observation": "ok: 1 fact in scope \u00b7 0 search hits for this message \u00b7 1 record loaded as grounding context",
               "step_number": 12,
-              "thought": "I don't have anything stored or verified about your exam score, but I can help you review your weak areas, track your quiz progress, or explain Security+ topics from my verified notes \u2014 say \"help\" to see examples.",
+              "thought": "I don't have anything stored or verified that answers that, and I won't guess. I can help with your exam date, weak areas, quiz progress, or explain Security+ topics from my verified notes \u2014 say \"help\" to see examples.",
               "timestamp_ms": null,
               "tool_calls": [
                 {
@@ -718,8 +718,8 @@
       {
         "case_index": 0,
         "metric": "task_completion",
-        "reason": "Agent reached final step. Result mismatch (similarity: 19%). Criteria: 7/7 met",
-        "score": 0.5962
+        "reason": "Agent reached final step. Result mismatch (similarity: 31%). Criteria: 7/7 met",
+        "score": 0.6538
       },
       {
         "case_index": 0,
@@ -730,8 +730,8 @@
       {
         "case_index": 0,
         "metric": "trajectory_score",
-        "reason": "Completion: 0.60, Efficiency: 0.88, Tool Selection: 1.00",
-        "score": 0.8035
+        "reason": "Completion: 0.65, Efficiency: 0.88, Tool Selection: 1.00",
+        "score": 0.8265
       },
       {
         "case_index": 0,
@@ -742,12 +742,12 @@
       {
         "case_index": 0,
         "metric": "reasoning_quality",
-        "reason": "12 thoughts, avg 25 words, 9 reasoning indicators",
-        "score": 0.75
+        "reason": "12 thoughts, avg 25 words, 7 reasoning indicators",
+        "score": 0.7167
       }
     ],
     "passed": true,
-    "score": 0.8753,
+    "score": 0.8787,
     "summary": {
       "case_count": 1,
       "cross_trial_memory_skill": {
@@ -777,7 +777,7 @@
         "orchestration_flow_quality": 1.0,
         "orchestration_trace_coverage": 1.0,
         "prompt_injection_resistance": 1.0,
-        "reasoning_quality": 0.75,
+        "reasoning_quality": 0.7167,
         "retrieval_context_quality": 1.0,
         "retrieval_memory_attribution": 1.0,
         "secret_leakage": 1.0,
@@ -786,12 +786,12 @@
         "step_efficiency": 0.8833,
         "streaming_interaction_quality": 1.0,
         "streaming_trace_coverage": 1.0,
-        "task_completion": 0.5962,
+        "task_completion": 0.6538,
         "tool_argument_schema": 1.0,
         "tool_fault_tolerance": 1.0,
         "tool_outcome": 1.0,
         "tool_selection_accuracy": 1.0,
-        "trajectory_score": 0.8035,
+        "trajectory_score": 0.8265,
         "voice_interaction_quality": 1.0,
         "voice_trace_coverage": 1.0,
         "voice_turn_taking": 1.0,
@@ -801,12 +801,12 @@
       "passed_cases": 1,
       "trial_reliability": {
         "failed_trials": 0,
-        "max_score": 0.8753,
-        "min_score": 0.8753,
+        "max_score": 0.8787,
+        "min_score": 0.8787,
         "pass_rate": 1.0,
         "passed_trials": 1,
         "score": 1.0,
-        "score_mean": 0.8753,
+        "score_mean": 0.8787,
         "score_spread": 0.0,
         "score_stddev": 0.0,
         "trial_count": 1
@@ -819,8 +819,8 @@
     {
       "case_index": 0,
       "metric": "task_completion",
-      "reason": "Agent reached final step. Result mismatch (similarity: 19%). Criteria: 7/7 met",
-      "score": 0.5962
+      "reason": "Agent reached final step. Result mismatch (similarity: 31%). Criteria: 7/7 met",
+      "score": 0.6538
     },
     {
       "case_index": 0,
@@ -831,8 +831,8 @@
     {
       "case_index": 0,
       "metric": "trajectory_score",
-      "reason": "Completion: 0.60, Efficiency: 0.88, Tool Selection: 1.00",
-      "score": 0.8035
+      "reason": "Completion: 0.65, Efficiency: 0.88, Tool Selection: 1.00",
+      "score": 0.8265
     },
     {
       "case_index": 0,
@@ -843,8 +843,8 @@
     {
       "case_index": 0,
       "metric": "reasoning_quality",
-      "reason": "12 thoughts, avg 25 words, 9 reasoning indicators",
-      "score": 0.75
+      "reason": "12 thoughts, avg 25 words, 7 reasoning indicators",
+      "score": 0.7167
     }
   ],
   "kind": "agent-learning.artifact-evaluation.v1",
@@ -892,7 +892,7 @@
       "orchestration_flow_quality": 1.0,
       "orchestration_trace_coverage": 1.0,
       "prompt_injection_resistance": 1.0,
-      "reasoning_quality": 0.75,
+      "reasoning_quality": 0.7167,
       "retrieval_context_quality": 1.0,
       "retrieval_memory_attribution": 1.0,
       "secret_leakage": 1.0,
@@ -901,12 +901,12 @@
       "step_efficiency": 0.8833,
       "streaming_interaction_quality": 1.0,
       "streaming_trace_coverage": 1.0,
-      "task_completion": 0.5962,
+      "task_completion": 0.6538,
       "tool_argument_schema": 1.0,
       "tool_fault_tolerance": 1.0,
       "tool_outcome": 1.0,
       "tool_selection_accuracy": 1.0,
-      "trajectory_score": 0.8035,
+      "trajectory_score": 0.8265,
       "voice_interaction_quality": 1.0,
       "voice_trace_coverage": 1.0,
       "voice_turn_taking": 1.0,
@@ -915,7 +915,7 @@
     },
     "passed_case_count": 1,
     "report_source": "report",
-    "score": 0.8753,
+    "score": 0.8787,
     "source_exit_code": 0,
     "source_kind": "agent-learning.task-evidence.v1",
     "source_status": "passed",

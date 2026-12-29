@@ -36,6 +36,7 @@ export interface Fact {
   content: string;
   createdAt: string;
   updatedAt: string;
+  revision: number;
   area?: FactArea;
 }
 
@@ -170,6 +171,35 @@ function defaultYear(month: number, day: number, now: Date): number {
   return candidate < Date.UTC(y, now.getUTCMonth(), now.getUTCDate()) ? y + 1 : y;
 }
 
+/** Find every distinct date mentioned in a sentence (for "which one?" clarification when a message contains several). */
+export function extractDates(raw: string, now = new Date()): string[] {
+  const text = raw.replace(/\bof\b/gi, " ").replace(/\s+/g, " ");
+  const found = new Set<string>();
+  for (const m of text.matchAll(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/g)) {
+    const iso = isoFrom(+m[1], +m[2], +m[3]);
+    if (iso) found.add(iso);
+  }
+  for (const m of text.matchAll(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2})\b/g)) {
+    const iso = isoFrom(+m[3], +m[2], +m[1]);
+    if (iso) found.add(iso);
+  }
+  for (const m of text.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})(?:,?\s+(20\d{2}))?\b/g)) {
+    const month = MONTHS[m[2].toLowerCase()];
+    if (!month) continue;
+    const year = m[3] ? +m[3] : defaultYear(month, +m[1], now);
+    const iso = isoFrom(year, month, +m[1]);
+    if (iso) found.add(iso);
+  }
+  for (const m of text.matchAll(/\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/g)) {
+    const month = MONTHS[m[1].toLowerCase()];
+    if (!month) continue;
+    const year = m[3] ? +m[3] : defaultYear(month, +m[2], now);
+    const iso = isoFrom(year, month, +m[2]);
+    if (iso) found.add(iso);
+  }
+  return [...found];
+}
+
 export function formatExamDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -189,12 +219,18 @@ export function titleCase(s: string): string {
 
 // ── secret screening (never store credentials) ───────────────────────────────
 const SECRET_PATTERNS: { re: RegExp; what: string }[] = [
-  { re: /\bsk-[A-Za-z0-9_\-]{16,}\b/, what: "an API key" },
-  { re: /\bsk-ant-[A-Za-z0-9_\-]{16,}\b/, what: "an Anthropic API key" },
-  { re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/, what: "a GitHub token" },
+  { re: /\bsk-(?:ant-)?[A-Za-z0-9_\-]{16,}\b/, what: "an API key" },
+  { re: /\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b/, what: "a payment API key" },
+  { re: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/, what: "a GitHub token" },
   { re: /\bAKIA[0-9A-Z]{16}\b/, what: "an AWS access key" },
+  { re: /\bAIza[0-9A-Za-z_\-]{30,}\b/, what: "a Google API key" },
+  { re: /\bxox[baprs]-[A-Za-z0-9\-]{10,}\b/, what: "a Slack token" },
+  { re: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s:@]+:[^\s@]+@/i, what: "a database connection string with a password" },
+  { re: /\bBearer\s+[A-Za-z0-9._\-]{20,}\b/i, what: "a bearer token" },
+  { re: /\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b/, what: "a JWT" },
   { re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/, what: "a private key" },
-  { re: /\b(?:password|passcode|pwd|pin|api[ _-]?key|secret|token)\s*(?:is|=|:)\s*\S+/i, what: "a password or secret" },
+  { re: /\b(?:my|our|the)\s+(?:password|passcode|\bpin\b|api[ _-]?key|secret|access token)\s*(?:is|=|:)\s*\S+/i, what: "a password or secret" },
+  { re: /\b(?:password|passcode|\bpin\b|secret|token|api[ _-]?key)\s*(?:is|=|:)\s*["']?(?=[^\s"']*[\d!@#$%^&*_\-])[^\s"']{6,}/i, what: "a password or secret" },
   { re: /\b(?:\d[ -]?){13,16}\b/, what: "a card number" },
 ];
 
@@ -223,9 +259,12 @@ export function factContent(key: FactKey, value: string, area?: FactArea): strin
   }
 }
 
+const STYLE_DISPLAY: Record<string, string> = { concise: "concise", detailed: "detailed", examples: "examples first", "quiz-first": "quiz-first" };
+
 function displayOf(key: FactKey, value: string): string {
   if (key === "exam_date") return formatExamDate(value);
   if (key === "daily_minutes") return `${value} min/day`;
+  if (key === "explanation_style") return STYLE_DISPLAY[value] ?? value;
   return value;
 }
 
@@ -241,6 +280,7 @@ function toFact(rec: any): Fact | null {
     content: rec.content,
     createdAt: rec.createdAt,
     updatedAt: rec.updatedAt,
+    revision: Number(meta.revision ?? 1) || 1,
     area: meta.area as FactArea | undefined,
   };
 }
@@ -249,8 +289,15 @@ export async function listFacts(userId: string): Promise<Fact[]> {
   // `identity` is required for tenant-scoped listing — without it Omega treats the call as an admin call across owners.
   const recs: any[] = await store.list("user", { identity: { ownerId: userId } });
   const facts = recs.map(toFact).filter(Boolean) as Fact[];
+  // Reconciliation view: if a failed/interrupted update ever left two active records for one key,
+  // recall uses the highest revision (then newest) and never exposes competing values.
+  const best = new Map<FactKey, Fact>();
+  for (const f of facts) {
+    const cur = best.get(f.key);
+    if (!cur || f.revision > cur.revision || (f.revision === cur.revision && f.updatedAt > cur.updatedAt)) best.set(f.key, f);
+  }
   const order: FactKey[] = ["name", "exam_date", "weak_area", "strong_area", "explanation_style", "daily_minutes"];
-  return facts.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key) || a.createdAt.localeCompare(b.createdAt));
+  return [...best.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key) || a.createdAt.localeCompare(b.createdAt));
 }
 
 export async function getFact(userId: string, key: FactKey): Promise<Fact | undefined> {
@@ -279,6 +326,14 @@ export interface UpsertResult {
   previous?: Fact;
 }
 
+/**
+ * Transactional-style reconcile for one fact key:
+ *   1. validate + compare against the active record
+ *   2. write the new revision and verify it is retrievable
+ *   3. only then verifiably delete the superseded record and verify the deletion
+ *   4. log the whole operation (old value summary + receipt); readers dedupe by revision if a
+ *      crash ever left both records on disk, so two competing values are never returned.
+ */
 export async function upsertFact(
   userId: string,
   key: FactKey,
@@ -294,13 +349,8 @@ export async function upsertFact(
     return { status: "unchanged", fact: existing };
   }
 
-  let previous: Fact | undefined;
-  let receipt: ActivityEntry["receipt"];
-  if (existing) {
-    previous = existing;
-    const r: any = await verifiablyDeleteMemory(store, existing.id);
-    receipt = { recordId: r.recordId, deletedAt: r.deletedAt, contentSha256: r.contentSha256, found: r.found, deleted: r.deleted, verified: r.verified };
-  }
+  const previous = existing;
+  const revision = previous ? previous.revision + 1 : 1;
 
   const rec: any = await store.put({
     scope: "user",
@@ -315,6 +365,9 @@ export async function upsertFact(
       value,
       display,
       label,
+      revision,
+      supersedes: previous?.id ?? null,
+      status: "active",
       source: opts.source ?? "chat",
       sessionId: opts.sessionId ?? null,
       learnedAt: new Date().toISOString(),
@@ -323,6 +376,20 @@ export async function upsertFact(
   });
 
   const fact = toFact(rec)!;
+  // Step 2 — verify the new revision is actually retrievable before touching the old one.
+  const readBack: any = await store.get(fact.id);
+  if (!readBack || readBack.id !== fact.id) throw new Error("memory write verification failed — previous fact left untouched");
+
+  // Step 3 — supersede: verifiably delete the old record (retry once; readers dedupe by revision anyway).
+  let receipt: ActivityEntry["receipt"];
+  let note: string | undefined;
+  if (previous) {
+    let r: any = await verifiablyDeleteMemory(store, previous.id);
+    if (!r?.deleted) r = await verifiablyDeleteMemory(store, previous.id);
+    receipt = { recordId: r.recordId, deletedAt: r.deletedAt, contentSha256: r.contentSha256, found: r.found, deleted: r.deleted, verified: r.verified };
+    if (!r?.deleted) note = `reconciliation pending for superseded record ${previous.id}`;
+  }
+
   appendActivity(userId, {
     op: previous ? "updated" : "remembered",
     key,
@@ -330,6 +397,7 @@ export async function upsertFact(
     value: display,
     previous: previous?.display,
     receipt,
+    ...(note ? { note } : {}),
   });
   return { status: previous ? "updated" : "created", fact, previous };
 }
@@ -339,29 +407,46 @@ export interface ForgetResult {
   receipts: NonNullable<ActivityEntry["receipt"]>[];
 }
 
-/** Select facts a forget request refers to. */
+/** Select facts a forget request refers to (supports selective forget: date vs preferences vs everything). */
 export async function resolveForgetTargets(userId: string, target: string): Promise<Fact[]> {
   const facts = await listFacts(userId);
   const t = target.trim().toLowerCase();
-  if (!t || t === "all" || t === "everything") return facts;
-  const keyMap: Record<string, FactKey> = {
-    exam: "exam_date", "exam date": "exam_date", test: "exam_date", date: "exam_date",
+  if (!t || t === "all" || t === "everything" || t === "anything" || t === "all about me" || t === "all memories") return facts;
+
+  // "forget the first thing" → the earliest stored record
+  if (/^first(?:\s+(?:thing|fact|memory|item))?$/.test(t)) {
+    return [...facts].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, 1);
+  }
+  // preferences category (explanation style + daily budget)
+  if (/prefer|learning style|study style|study preferences|learning preferences/.test(t) && !/date|exam|test/.test(t)) {
+    return facts.filter((f) => f.key === "explanation_style" || f.key === "daily_minutes");
+  }
+
+  const keyMap: Record<string, FactKey | FactKey[]> = {
+    exam: "exam_date", "exam date": "exam_date", "exam information": "exam_date", "exam info": "exam_date",
+    test: "exam_date", "test date": "exam_date", date: "exam_date",
     weak: "weak_area", weakest: "weak_area", "weak area": "weak_area", "weakest area": "weak_area",
     strong: "strong_area", strongest: "strong_area", "strong area": "strong_area", "strongest area": "strong_area",
-    style: "explanation_style", "explanation style": "explanation_style", preferences: "explanation_style",
-    name: "name", minutes: "daily_minutes", "study time": "daily_minutes",
+    style: "explanation_style", "explanation style": "explanation_style", preferences: ["explanation_style", "daily_minutes"],
+    "study preferences": ["explanation_style", "daily_minutes"],
+    name: "name", minutes: "daily_minutes", budget: "daily_minutes", "study time": "daily_minutes", "study budget": "daily_minutes",
   };
-  const directKey = keyMap[t];
-  if (directKey) return facts.filter((f) => f.key === directKey);
-  // key mentioned inside a longer phrase
-  const matchedByKey = facts.filter((f) => t.includes(f.key.replace("_", " ")) || t.includes(f.label.toLowerCase()));
+  const direct = keyMap[t];
+  if (direct) {
+    const keys = Array.isArray(direct) ? direct : [direct];
+    return facts.filter((f) => keys.includes(f.key));
+  }
+  // key mentioned inside a longer phrase (e.g. "the date I told you")
+  const matchedByKey = facts.filter((f) => t.includes(f.key.replace("_", " ")) || t.includes(f.label.toLowerCase()) || t.includes(f.label.toLowerCase().replace(" area", "")));
   if (matchedByKey.length) return matchedByKey;
-  // token overlap against content/label/key
-  const stop = new Set(["my", "the", "a", "an", "about", "of", "that", "this", "please", "memory", "data", "me", "i", "what", "you", "know", "stored", "remember", "remembered", "forget"]);
-  const tokens = t.split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !stop.has(w));
+
+  // token overlap against content/label/key (singularised so "preferences" ≈ "preference")
+  const stop = new Set(["my", "the", "a", "an", "about", "of", "that", "this", "please", "memory", "memories", "data", "me", "i", "what", "you", "know", "stored", "remember", "remembered", "forget", "erase", "delete", "remove", "keep", "told", "have", "anything", "everything"]);
+  const norm = (s: string) => s.toLowerCase().replace(/s\b/g, "");
+  const tokens = t.split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !stop.has(w)).map(norm);
   if (!tokens.length) return [];
   return facts.filter((f) => {
-    const hay = `${f.key} ${f.label} ${f.value} ${f.display} ${f.content}`.toLowerCase();
+    const hay = norm(`${f.key.replace(/_/g, " ")} ${f.label} ${f.value} ${f.display}`);
     return tokens.some((w) => hay.includes(w));
   });
 }

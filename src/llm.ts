@@ -93,6 +93,24 @@ export async function llmChat(messages: ChatMessage[], opts: { maxTokens?: numbe
 const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/gi;
 const NUMBER_RE = /\d+(?:[.,]\d+)*%?/g;
 
+const STOP_WORDS = new Set([
+  "the", "and", "for", "with", "that", "this", "from", "have", "has", "you", "your", "yours", "are", "was", "were",
+  "will", "would", "can", "could", "should", "not", "but", "all", "any", "its", "they", "them", "their", "there",
+  "here", "then", "than", "what", "when", "where", "which", "who", "how", "why", "into", "onto", "over", "under",
+  "about", "after", "before", "between", "during", "again", "further", "once", "only", "just", "also", "very", "too",
+  "more", "most", "some", "such", "each", "every", "other", "another", "been", "being", "does", "did", "doing",
+  "done", "had", "having", "our", "ours", "out", "off", "own", "same", "so", "up", "down", "in", "on", "at", "to",
+  "of", "an", "is", "be", "as", "by", "or", "if", "it", "we", "he", "she", "his", "her", "him", "me", "my", "i", "us",
+]);
+// Conversational words that carry no new factual propositions about the learner.
+const CONVO_ALLOW = new Set([
+  "memento", "coach", "glad", "happy", "sure", "okay", "fine", "really", "still", "going", "keep", "keeping", "work",
+  "working", "help", "helps", "helping", "ready", "great", "nice", "noted", "question", "questions", "quiz", "quizzes",
+  "practice", "session", "sessions", "let", "lets", "focus", "focusing", "tailor", "tailored", "strengthen",
+  "strengthening", "support", "supporting", "next", "now", "good", "perfect", "exactly", "confirmed", "welcome",
+  "goodbye", "using", "use", "based", "stored", "remember", "remembering", "remembers", "make", "sure", "know",
+]);
+
 function normTokens(s: string): Set<string> {
   const out = new Set<string>();
   for (const m of s.match(NUMBER_RE) ?? []) {
@@ -103,23 +121,46 @@ function normTokens(s: string): Set<string> {
   return out;
 }
 
+function stem(w: string): string {
+  return w.replace(/['’]s$/, "").slice(0, 5);
+}
+
+function contentWords(s: string): string[] {
+  return (s.toLowerCase().match(/[a-z][a-z'’-]{2,}/g) ?? []).filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+}
+
 export interface VerifyResult {
   ok: boolean;
   reason?: string;
 }
 
-/** Every number/date/month in the candidate must already exist in the allowed grounded text. */
+/**
+ * Strict grounding check for LLM rewrites. A rewrite is accepted only if:
+ *  - every number/date/month token already exists in the grounded text (or facts), AND
+ *  - every content word (stemmed) already exists in the grounded text, is a known
+ *    conversational filler, or is a simple morphological variant / substring of an allowed word.
+ * This blocks unsupported qualitative additions such as "network security" or "because you find it difficult".
+ */
 export function verifyGrounded(candidate: string, allowedText: string): VerifyResult {
   const c = candidate.trim();
   if (!c) return { ok: false, reason: "empty" };
   if (c.length > 700) return { ok: false, reason: "too long" };
   if (/```|as an ai language model|i cannot browse/i.test(c)) return { ok: false, reason: "disallowed content" };
-  const allowed = normTokens(allowedText);
+
+  const allowedNums = normTokens(allowedText);
   for (const t of normTokens(c)) {
-    if (!allowed.has(t)) return { ok: false, reason: `unsupported token: ${t}` };
+    if (!allowedNums.has(t)) return { ok: false, reason: `unsupported token: ${t}` };
   }
-  // Reject newly introduced "I remember/I stored" claims if the draft never mentions memory...
-  // (kept intentionally light: templates own the claims; the verifier guards numbers & dates)
+
+  const allowedLower = allowedText.toLowerCase();
+  const allowedStems = new Set(contentWords(allowedText).map(stem));
+  const allowedWords = new Set(contentWords(allowedText));
+  for (const w of contentWords(c)) {
+    if (CONVO_ALLOW.has(w)) continue;
+    if (allowedWords.has(w) || allowedStems.has(stem(w))) continue;
+    if (w.length >= 5 && (allowedLower.includes(w) || [...allowedWords].some((a) => a.length >= 5 && (a.includes(w) || w.includes(a))))) continue;
+    return { ok: false, reason: `unsupported content word: ${w}` };
+  }
   return { ok: true };
 }
 
@@ -158,8 +199,8 @@ export async function polishGrounded(args: { draft: string; facts: GroundedFact[
       role: "system",
       content:
         "You are Memento, a warm and precise study coach for CompTIA Security+. Rewrite the DRAFT reply so it sounds natural and encouraging. " +
-        "STRICT RULES: (1) Use only facts, numbers, dates, names and claims that already appear in DRAFT or FACTS. " +
-        "(2) Never add a number, date, percentage, score or promise that is not in DRAFT. " +
+        "STRICT RULES: (1) Use only words, facts, numbers, dates, names and claims that already appear in DRAFT or FACTS. " +
+        "(2) Never add a number, date, percentage, score, new topic, new adjective or new reason that is not in DRAFT. " +
         "(3) If DRAFT says something is unknown or not stored, keep that honesty. " +
         "(4) Keep roughly the same length, plain text, no markdown headings or emojis, at most 3 short sentences. Return only the rewritten reply.",
     },

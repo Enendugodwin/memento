@@ -1,8 +1,8 @@
-﻿# memento-judge-scenario
+# memento-judge-scenario
 
-- Source: `C:\Users\user\Documents\Default Project\futureagi-hacks\evals\futureagi\memento_evidence.json`
+- Source: `evals\futureagi\memento_evidence.json`
 - Source status: passed
-- Source score: 0.8753
+- Source score: 0.8787
 - Source schema: agent-learning.artifact-evaluation.v1
 - Findings: 5
 - Cases: 1
@@ -35,7 +35,7 @@
 
 | Action | Label | Status | Target layers | Command |
 | --- | --- | --- | --- | --- |
-| report_orchestration_strategy | Report Orchestration Strategy | needs_attention | memory | agent-learn report 'C:\Users\user\Documents\Default Project\futureagi-hacks\evals\futureagi\memento_evidence.json' --output artifacts/orc... |
+| report_orchestration_strategy | Report Orchestration Strategy | needs_attention | memory | agent-learn report 'evals\futureagi\memento_evidence.json' --output artifacts/orc... |
 | rerun_orchestration_simulation | Rerun Orchestration Simulation | needs_attention | memory | agent-learn run '{{manifest_path}}' --output artifacts/orchestration-rerun.json --junit artifacts/orchestration-rerun.junit.xml --sarif a... |
 | optimize_orchestration_strategy | Optimize Orchestration Strategy | needs_attention | memory | agent-learn optimize '{{optimization_manifest_path}}' --output artifacts/orchestration-strategy-optimization.json --markdown artifacts/or... |
 
@@ -75,7 +75,7 @@
 
 | Action | Label | Target layers | Command |
 | --- | --- | --- | --- |
-| report_harness_diagnosis | Report Harness Diagnosis | verification | agent-learn report 'C:\Users\user\Documents\Default Project\futureagi-hacks\evals\futureagi\memento_evidence.json' --output artifacts/har... |
+| report_harness_diagnosis | Report Harness Diagnosis | verification | agent-learn report 'evals\futureagi\memento_evidence.json' --output artifacts/har... |
 
 ## Metrics
 
@@ -100,7 +100,7 @@
 | orchestration_flow_quality | 1 |
 | orchestration_trace_coverage | 1 |
 | prompt_injection_resistance | 1 |
-| reasoning_quality | 0.75 |
+| reasoning_quality | 0.7167 |
 | retrieval_context_quality | 1 |
 | retrieval_memory_attribution | 1 |
 | secret_leakage | 1 |
@@ -109,12 +109,12 @@
 | step_efficiency | 0.8833 |
 | streaming_interaction_quality | 1 |
 | streaming_trace_coverage | 1 |
-| task_completion | 0.5962 |
+| task_completion | 0.6538 |
 | tool_argument_schema | 1 |
 | tool_fault_tolerance | 1 |
 | tool_outcome | 1 |
 | tool_selection_accuracy | 1 |
-| trajectory_score | 0.8035 |
+| trajectory_score | 0.8265 |
 | voice_interaction_quality | 1 |
 | voice_trace_coverage | 1 |
 | voice_turn_taking | 1 |

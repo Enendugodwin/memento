@@ -160,7 +160,7 @@ function renderFacts(d) {
     card.append(h("div", "fact-key", f.key.replace(/_/g, " ")));
     card.append(h("div", "fact-value", f.display));
     const meta = h("div", "fact-meta");
-    meta.append(h("span", "", `learned ${fmtTime(f.createdAt)}`), h("span", "mono", `Ω ${shortId(f.id)}`));
+    meta.append(h("span", "", `learned ${fmtTime(f.createdAt)}`), h("span", "mono", `Ω ${shortId(f.id)}${f.revision > 1 ? ` · rev ${f.revision}` : ""}`));
     card.append(meta);
     card.title = f.content;
     el.factsList.append(card);

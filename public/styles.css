@@ -301,6 +301,7 @@ button { cursor: pointer; }
 .trace-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); margin-top: 4px; flex: none; }
 .trace-step[data-kind="memory.recall"] .trace-dot, .trace-step[data-kind="memory.cite"] .trace-dot { background: var(--teal); }
 .trace-step[data-kind="memory.write"] .trace-dot { background: var(--green); }
+.trace-step[data-kind="memory.decision"] .trace-dot { background: var(--accent); }
 .trace-step[data-kind="memory.forget"] .trace-dot, .trace-step[data-kind="guard"] .trace-dot { background: var(--red); }
 .trace-step[data-kind="llm.polish"] .trace-dot { background: var(--amber); }
 .trace-step[data-kind="verify"] .trace-dot { background: var(--ink); }

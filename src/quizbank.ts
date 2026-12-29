@@ -407,6 +407,7 @@ const AREA_RULES: { re: RegExp; domain: DomainId; topic?: string; label: string 
   { re: /backup|3-2-1|3, ?2, ?1/i, domain: "operations", topic: "backup", label: "Backups" },
   { re: /patch|vulnerability management|hardening/i, domain: "operations", topic: "vulnerability-management", label: "Vulnerability management" },
   { re: /operations|security operations|\bsoc\b/i, domain: "operations", label: "Security operations" },
+  { re: /network/i, domain: "architecture", label: "Network security" },
   { re: /insurance|risk (transfer|management)|transfer/i, domain: "program", topic: "risk-management", label: "Risk management" },
   { re: /\bbcp\b|\bdrp\b|disaster|continuity/i, domain: "program", topic: "bcp-drp", label: "BCP & disaster recovery" },
   { re: /vendor|third.?party|supplier/i, domain: "program", topic: "third-party", label: "Third-party risk" },
