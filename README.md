@@ -9,6 +9,8 @@
 > and refuses to answer learner-specific questions it has no record for.
 > **The Security+ coach is the demonstration; the memory architecture is the innovation.**
 
+? **Demo video (YouTube, 2:56):** <https://youtu.be/VW1_6HjtuuA>
+
 ![Memento UI](docs/screenshots/2-new-session-recall.png)
 
 ## What it does

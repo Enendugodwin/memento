@@ -58,7 +58,7 @@ Memento remembers what matters, knows what it doesn't know, and respects when yo
 
 ## Before submitting
 
-- [ ] Demo video re-recorded from final app (39/39 proof + decision trace) and uploaded
+- [x] Demo video re-recorded from final app (39/39 proof + decision trace) and uploaded: https://youtu.be/VW1_6HjtuuA
 - [ ] Video link added (≤ 3 min, viewable by anyone with the link)
-- [ ] Repo public + README current (https://github.com/Enendugodwin/memento)
+- [x] Repo public + README current (https://github.com/Enendugodwin/memento)
 - [ ] Submit on Spaces → project submission form
