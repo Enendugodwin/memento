@@ -63,7 +63,7 @@
   },
   {
     "user": "Forget my exam date.",
-    "bot": "Forgotten: Exam date (5 Mar 2027). I deleted 1 record through Omega Memory's verifiable delete (receipt 68b614c9…, sha256 730e0fc11c48…). It's gone from any new session.",
+    "bot": "Forgotten: Exam date (5 Mar 2027). I deleted 1 record through Omega Memory's verifiable delete (receipt eeb92af4…, sha256 4f098dae1184…). It's gone from any new session.",
     "intent": "forget",
     "citations": []
   },

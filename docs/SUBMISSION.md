@@ -24,7 +24,7 @@ Its defining capability is controlled memory management: Memento can identify ne
 
 Memento also prioritises reliability. Personal answers are grounded in retrieved memory records with clickable citations, quiz content comes from a curated 29-question SY0-701 bank, and the optional local LLM (qwen3:1.7b via Ollama, or any OpenAI-compatible model) is restricted to rephrasing verified responses behind a deterministic grounding verifier that rejects any added number/date/month or ungrounded content word. Unknown facts are refused rather than guessed, secrets are blocked before any memory write, and a second name on an existing profile is guarded against silent memory mixing.
 
-The project includes a 37-check end-to-end evaluation suite and a Future AGI Agent Learning Kit eval-task artifact scoring a real Memento transcript at 0.8787 (passed).
+The project includes a 39-check end-to-end evaluation suite and a Future AGI Agent Learning Kit eval-task artifact scoring a real Memento transcript at 0.8787 (passed).
 
 Memento remembers what matters, knows what it doesn't know, and respects when you ask it to forget.
 
@@ -32,7 +32,7 @@ Memento remembers what matters, knows what it doesn't know, and respects when yo
 
 ## Proof numbers
 
-- `npm run eval` — **37/37 checks passing** (`docs/EVALS.md`, also shown in the app's Proof tab): cross-session recall, revisioned transactional updates + decision trace, hedged/multi-date/relative clarification, self-introduction + identity guard, paraphrase mapping, selective forget variants, forget-everything receipts, expanded secret screening, two-learner isolation through updates/deletion, process-restart persistence, verifier semantic rejection, quiz-derived mastery only, honest refusals, unknown topic refusal, LLM rewrite verification, Agent Learning Kit artifact.
+- `npm run eval` — **39/39 checks passing** (`docs/EVALS.md`, also shown in the app's Proof tab): cross-session recall, revisioned transactional updates + decision trace, hedged/multi-date/relative clarification, self-introduction + identity guard, paraphrase mapping, selective forget variants, forget-everything receipts, expanded secret screening, two-learner isolation through updates/deletion, process-restart persistence, verifier semantic rejection, quiz-derived mastery only, honest refusals, unknown topic refusal, LLM rewrite verification, Agent Learning Kit artifact, blocked-secret privacy scan and forgotten-value purge scan across every persisted file.
 - Future AGI Agent Learning Kit `agent-learn eval-task` on a real 42-message / 18-tool-call Memento transcript:
   **status `passed` · score 0.8787 · 1/1 cases · 7/7 success criteria** (`evals/futureagi/memento_task_eval.json`, report in `evals/futureagi/MEMENTO_EVAL_REPORT.md`).
 
@@ -58,7 +58,7 @@ Memento remembers what matters, knows what it doesn't know, and respects when yo
 
 ## Before submitting
 
-- [ ] Demo video re-recorded from final app (37/37 proof + decision trace) and uploaded
+- [ ] Demo video re-recorded from final app (39/39 proof + decision trace) and uploaded
 - [ ] Video link added (≤ 3 min, viewable by anyone with the link)
 - [ ] Repo public + README current (https://github.com/Enendugodwin/memento)
 - [ ] Submit on Spaces → project submission form

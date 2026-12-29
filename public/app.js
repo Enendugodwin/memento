@@ -180,7 +180,7 @@ function renderLedger(d) {
     let line = "";
     if (a.op === "remembered") line = `Remembered <b>${esc(a.label)}</b>: ${esc(a.value || "")}`;
     else if (a.op === "updated") line = `Updated <b>${esc(a.label)}</b>: ${esc(a.previous || "")} → ${esc(a.value || "")}`;
-    else if (a.op === "forgotten") line = `Forgot <b>${esc(a.label)}</b>: ${esc(a.value || "")}`;
+    else if (a.op === "forgotten") line = `Forgot <b>${esc(a.label)}</b> · ${a.receipt?.deleted && a.receipt?.verified ? "record erased · verified" : "record erased"}`;
     else line = `Blocked a write: ${esc(a.label)}`;
     body.append(Object.assign(h("div", "ledger-line"), { innerHTML: line }));
     const bits = [fmtTime(a.at)];
@@ -243,7 +243,7 @@ function renderProof() {
     list.append(item);
   }
   el.proofBody.append(list);
-  el.proofBody.append(h("div", "proof-note", "These checks drive the real coach end-to-end (not mocks): Omega Memory recall across sessions, record supersession on update, verifiable deletion receipts, quiz-derived mastery only, honest refusals, secret-write blocking and per-learner isolation."));
+  el.proofBody.append(h("div", "proof-note", "These checks drive the real coach end-to-end (not mocks): Omega Memory recall across sessions, revisioned supersession + decision trace, clarification of ambiguous dates, verifiable deletion receipts, selective forgetting, secret blocking with privacy scans of persisted files, two-learner isolation, process-restart persistence, semantic rewrite rejection, and a Future AGI Agent Learning Kit eval-task artifact (passed, 0.8787)."));
 }
 
 function renderSuggestions() {

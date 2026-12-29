@@ -6,8 +6,9 @@
  *
  * The coach never lets the model invent facts: templates build a grounded DRAFT from
  * stored memories and verified notes, the LLM is only allowed to *rephrase* that draft,
- * and a deterministic verifier compares every number/date/month in the rewrite against
- * the draft. If verification fails, the draft is shipped unchanged.
+ * and a deterministic verifier compares every number/date/month AND every content word in
+ * the rewrite against the draft (stemmed; small conversational allowlist). If verification
+ * fails, the draft is shipped unchanged.
  */
 
 export interface ChatMessage {

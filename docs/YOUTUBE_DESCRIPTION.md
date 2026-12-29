@@ -15,7 +15,7 @@ Built for Future AGI Hacks 2026 (Problem 06 · Open innovation · Track 02: Best
 • Quizzes your weakest area from a curated 29-question SY0-701 bank; mastery is arithmetic over recorded attempts only.
 • Refuses to fabricate: no memory or no attempts → honest refusal; unknown topic → refused; secrets → blocked from memory; a different name on an existing profile is guarded.
 • Every turn is traced: intent → memory decision → Omega Memory recall → tool → optional local LLM rephrase (qwen3:1.7b via Ollama) → deterministic grounding verifier that rejects added numbers/dates or ungrounded content words.
-• Proof: 37/37 end-to-end checks (`npm run eval`) plus Future AGI Agent Learning Kit eval-task artifact (passed, 0.8787).
+• Proof: 39/39 end-to-end checks (`npm run eval`) plus Future AGI Agent Learning Kit eval-task artifact (passed, 0.8787).
 • Honest notes: in-app trace is application-level observability + Omega Memory operations, not a Future AGI cloud trace upload (platform access was waitlisted). Local demo identity is browser-chosen + a name guard, not an auth boundary. 29 questions is a curated bank, not an exhaustive exam simulator.
 
 Source code (MIT): https://github.com/Enendugodwin/memento

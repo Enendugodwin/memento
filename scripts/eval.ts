@@ -175,7 +175,7 @@ const state = (session = s, user = userA) => getState(user, session);
   const rc = r.receipts?.[0];
   check(
     "Forget returns a verified deletion receipt and removes the record",
-    /forgotten/i.test(r.text) && !!rc && rc.deleted === true && rc.found === true && !!rc.contentSha256 && !st.facts.some((f) => f.key === "exam_date"),
+    /forgotten/i.test(r.text) && !!rc && rc.deleted === true && rc.found === true && rc.verified === true && !!rc.contentSha256 && !st.facts.some((f) => f.key === "exam_date"),
     `${clip(r.text)} | receipt=${rc ? `sha256 ${rc.contentSha256.slice(0, 12)}… verified=${rc.verified}` : "none"}`,
   );
 }
@@ -429,6 +429,51 @@ const stateAs = (user: string, session = "s1") => getState(user, session);
     detail = `status=${art.status} score=${art.summary?.score} cases=${art.summary?.passed_case_count}/${art.summary?.case_count}`;
   } catch (e: any) { detail = String(e?.message ?? e).slice(0, 120); }
   check("Future AGI Agent Learning Kit eval-task artifact passed", ok, detail);
+}
+
+// ── privacy regression scans over every persisted file ──────────────────────
+function persistedText(dir: string): { file: string; text: string }[] {
+  const out: { file: string; text: string }[] = [];
+  const walk = (d: string) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else { try { out.push({ file: path.relative(dir, p), text: fs.readFileSync(p, "utf8") }); } catch { /* ignore */ } }
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+// 37 ── blocked secrets are never persisted (traces are redacted before writing)
+{
+  const files = persistedText(EVAL_DATA);
+  const canaries = ["sk-abcdef0123456789abcdef012345", "hunter2", "s3cret", "ghp_abcdefghijklmnopqrstuvwxyz0123456789"];
+  const hits: string[] = [];
+  for (const f of files) for (const c of canaries) if (f.text.includes(c)) hits.push(`${f.file}:${c.slice(0, 8)}…`);
+  check("Blocked secrets never appear in any persisted file (traces, memory, ledger, progress)", hits.length === 0, hits.length ? `leaks: ${hits.join(", ")}` : `scanned ${files.length} persisted files · 0 leaks`);
+}
+
+// 38 ── forgotten values are purged from every persisted file (memory, ledger, traces)
+{
+  const userE = `eval-e-${runId}`;
+  await askAs(userE, "My exam is on 17 April 2027.");
+  await askAs(userE, "When is my exam?", "s2");
+  const beforeFiles = persistedText(EVAL_DATA);
+  const existedBefore = beforeFiles.some((f) => f.text.includes("2027-04-17"));
+  const r = await askAs(userE, "Forget my exam date.");
+  const st = await stateAs(userE);
+  const files = persistedText(EVAL_DATA);
+  const needles = ["2027-04-17", "17 Apr 2027", "17 April 2027"];
+  const hits: string[] = [];
+  for (const f of files) for (const n of needles) if (f.text.includes(n)) hits.push(`${f.file}:${n}`);
+  const allVerified = (r.receipts?.length ?? 0) === 1 && r.receipts!.every((x: any) => x.deleted === true && x.verified === true);
+  check(
+    "Forgotten values are purged from every persisted file",
+    existedBefore && st.facts.length === 0 && allVerified && hits.length === 0,
+    `storedBefore=${existedBefore} · receiptsVerified=${allVerified} · filesScanned=${files.length} · leaks=${hits.length ? hits.join(", ") : "none"}`,
+  );
+  await resetLearner(userE);
 }
 
 const passed = checks.filter((c) => c.pass).length;

@@ -17,6 +17,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const MEMORY_FILE = path.join(DATA_DIR, "memory.json");
 const ACTIVITY_FILE = path.join(DATA_DIR, "activity.json");
+const TRACE_FILE_PATH = path.join(DATA_DIR, "traces.json");
 
 export const store = new FileMemoryStore(MEMORY_FILE);
 
@@ -241,6 +242,16 @@ export function screenSecret(text: string): string | null {
   return null;
 }
 
+/** Remove any secret-looking substrings before a message is written to session history or traces on disk. */
+export function redactSecrets(text: string): string {
+  let out = text;
+  for (const p of SECRET_PATTERNS) {
+    const flags = p.re.flags.includes("g") ? p.re.flags : `${p.re.flags}g`;
+    out = out.replace(new RegExp(p.re.source, flags), "[redacted secret]");
+  }
+  return out;
+}
+
 // ── fact formatting ──────────────────────────────────────────────────────────
 export function factContent(key: FactKey, value: string, area?: FactArea): string {
   switch (key) {
@@ -451,23 +462,104 @@ export async function resolveForgetTargets(userId: string, target: string): Prom
   });
 }
 
+/** Raised when Omega Memory does not confirm a deletion; the coach must never claim the record is gone. */
+export class DeletionVerificationError extends Error {
+  code = "DELETION_UNVERIFIED";
+  removed: Fact[];
+  failed: Fact[];
+  constructor(removed: Fact[], failed: Fact[]) {
+    super(`Deletion could not be verified for: ${failed.map((f) => f.label).join(", ") || "unknown"}`);
+    this.removed = removed;
+    this.failed = failed;
+  }
+}
+
+/**
+ * Remove any persisted values of forgotten facts from the learner's activity ledger and trace history.
+ * - activity: remembered/updated entries for those keys lose `value` and `previous` (metadata/audit skeleton stays)
+ * - traces: any trace whose content mentions one of the forgotten keys/values is dropped
+ * The forget turn itself is saved afterwards and contains only categories + receipt metadata, never the value.
+ */
+export function purgeForgottenArtifacts(userId: string, removed: Fact[]): void {
+  if (!removed.length) return;
+  const keys = new Set(removed.map((f) => f.key));
+  const needles = new Set<string>();
+  for (const f of removed) {
+    for (const s of [f.key, f.key.replace(/_/g, " "), f.value, f.display, f.content]) {
+      const n = s.trim().toLowerCase();
+      if (n.length >= 3) needles.add(n);
+    }
+  }
+  // activity ledger
+  const allAct = readActivity();
+  const entries = allAct[userId];
+  if (entries?.length) {
+    for (const e of entries) {
+      if (e.op === "remembered" || e.op === "updated") {
+        if (e.key && keys.has(e.key as FactKey)) {
+          delete e.value;
+          delete e.previous;
+          e.note = "value purged when learner forgot this fact";
+        }
+      }
+    }
+    fs.writeFileSync(ACTIVITY_FILE, JSON.stringify(allAct, null, 2));
+  }
+  // trace history
+  const allTr = readTracesFile();
+  const traces = allTr[userId];
+  if (traces?.length) {
+    const kept = traces.filter((t) => {
+      const hay = JSON.stringify(t).toLowerCase();
+      for (const n of needles) if (hay.includes(n)) return false;
+      return true;
+    });
+    allTr[userId] = kept;
+    fs.writeFileSync(TRACE_FILE_PATH, JSON.stringify(allTr, null, 2));
+  }
+}
+
+function readTracesFile(): Record<string, any[]> {
+  try {
+    return JSON.parse(fs.readFileSync(TRACE_FILE_PATH, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Verifiable erase. Every deleted record must come back with `deleted === true` and `verified === true`;
+ * if any record cannot be verified, the successful ones are logged and DeletionVerificationError is thrown so
+ * the coach reports partial failure instead of claiming success.
+ */
 export async function forgetFacts(userId: string, facts: Fact[], note?: string): Promise<ForgetResult> {
+  const removed: Fact[] = [];
+  const failed: Fact[] = [];
   const receipts: ForgetResult["receipts"] = [];
   for (const f of facts) {
-    const r: any = await verifiablyDeleteMemory(store, f.id);
-    receipts.push({ recordId: r.recordId, deletedAt: r.deletedAt, contentSha256: r.contentSha256, found: r.found, deleted: r.deleted, verified: r.verified });
+    let r: any = await verifiablyDeleteMemory(store, f.id);
+    if (!(r?.deleted === true && r?.verified === true)) r = await verifiablyDeleteMemory(store, f.id);
+    const ok = r?.deleted === true && r?.verified === true;
+    if (ok) {
+      removed.push(f);
+      receipts.push({ recordId: r.recordId, deletedAt: r.deletedAt, contentSha256: r.contentSha256, found: r.found, deleted: r.deleted, verified: r.verified });
+    } else {
+      failed.push(f);
+    }
   }
-  if (facts.length) {
+  if (removed.length) {
+    purgeForgottenArtifacts(userId, removed);
+    // For deletion entries we keep only category + receipt metadata — never the deleted value.
     appendActivity(userId, {
       op: "forgotten",
-      key: facts.length === 1 ? facts[0].key : undefined,
-      label: facts.length === 1 ? facts[0].label : `${facts.length} memories`,
-      value: facts.map((f) => f.display).join(", "),
-      note,
+      key: removed.length === 1 ? removed[0].key : undefined,
+      label: removed.length === 1 ? removed[0].label : `${removed.length} memories`,
+      note: `${note ?? "learner asked to forget"}${failed.length ? ` · ${failed.length} record(s) could not be verified` : ""}`,
       receipt: receipts[0],
     });
   }
-  return { removed: facts, receipts };
+  if (failed.length) throw new DeletionVerificationError(removed, failed);
+  return { removed, receipts };
 }
 
 export async function forgetEverything(userId: string, note = "learner asked to forget everything"): Promise<ForgetResult> {

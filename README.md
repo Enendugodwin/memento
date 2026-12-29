@@ -51,14 +51,19 @@
 | **LLM usage** | The local model (`qwen3:1.7b` via Ollama by default; any OpenAI-compatible model via env) **only rephrases a grounded draft**. A deterministic verifier rejects the rewrite if it contains any number/date/month not in the draft **or any content word not grounded in the draft** (so it rejects additions like "network security" or "because you find it difficult"). Quiz text, refusals, updates, progress, explanations and forget receipts ship verbatim — never through the LLM. |
 | **Memory lifecycle** | `reconcile`: write new revision → verify retrievable → verifiably delete superseded record → log receipt. Readers dedupe by revision. Hedged/ambiguous statements are clarified, not stored. |
 | **Memory hygiene** | Secrets are screened before any write; facts are tenant-scoped; erasure uses Omega Memory's `verifiablyDeleteMemory` and displays the receipt. |
-| **Proof** | **37/37 end-to-end checks** (`npm run eval`, rendered in the **Proof** tab) + a Future AGI Agent Learning Kit `eval-task` artifact scoring a real Memento transcript (`passed`, `0.8787`). |
+| **Proof** | **39/39 end-to-end checks** (`npm run eval`, rendered in the **Proof** tab) + a Future AGI Agent Learning Kit `eval-task` artifact scoring a real Memento transcript (`passed`, `0.8787`). Includes privacy scans of every persisted file after secret-blocking and forgetting turns, and enforced deletion-verification (`deleted && verified`). |
 
-**What "verified deletion" means here (precise):** Omega Memory removes the active record and returns a receipt with the
-record id, deletion time, content hash, and `deleted`/`verified` flags. Memento displays that receipt and never prints the
-deleted value in it. The learner's own activity ledger keeps an audit entry of the operation (what kind of fact, when, and
-the hash) — that is an audit record of the deletion, not a copy of the value; updates keep the previous value summary in
-that local ledger so the learner can see what changed. This is not a claim of forensic erasure of every copy in every
-backup or cache outside the app.
+**What "verified deletion" means here (precise):** `forgetFacts` requires every Omega Memory call to return
+`deleted=true` **and** `verified=true`; if any record cannot be verified, Memento reports partial failure ("I couldn't
+verify that X was erased, so I won't claim it is gone") and never reports success for it. On success, Omega Memory removes
+the active record and returns a receipt with record id, deletion time, content hash and flags; Memento displays the
+receipt and never prints the deleted value in it. Memento also purges the forgotten value from its persisted activity
+ledger and trace history (prior update-value summaries and traces mentioning that key/value are removed; deletion entries
+keep only category, time, record id and hash). Secrets are redacted **before** any message is written to traces or session
+history, and blocked writes never reach Omega Memory. Updates keep a previous-value summary in the local ledger until
+that fact is forgotten. This is not a claim of forensic erasure of every copy in every external backup or cache outside
+the app. The proof suite includes privacy regression checks that scan every persisted JSON file after secret-blocking and
+forgetting turns for the canary secret and the forgotten value.
 
 ## Agent architecture
 
@@ -133,7 +138,7 @@ npm start                                   # → http://127.0.0.1:8787
 Open <http://127.0.0.1:8787>. If the model is unreachable, Memento still works — replies ship as the grounded draft
 (the Trace tab shows "LLM draft skipped"). Set `MEMENTO_POLISH=0` to disable rephrasing entirely.
 
-**Run the proof suite:** `npm run eval` → **37 end-to-end checks** against the real coach + Omega Memory, writes
+**Run the proof suite:** `npm run eval` → **39 end-to-end checks** against the real coach + Omega Memory, writes
 `data/proof.json` (shown in the **Proof** tab) and `docs/EVALS.md`.
 
 ## Judge test — 60-second walkthrough
@@ -148,7 +153,7 @@ Open <http://127.0.0.1:8787>. If the model is unreachable, Memento still works �
 8. **"How am I doing?"** → exact `1/1 (100%)` from recorded attempts. Ask **"What score did I get on my last mock exam?"** → honest refusal.
 9. **"Forget my exam date."** → verifiable deletion receipt card (`deleted=true · found=true · verified=true · sha256 …`).
 10. **New session** → **"When is my exam?"** → *"I don't have an exam date stored for you, and I won't guess."*
-11. Try **"Delete my study preferences."** (keeps exam + weak area) · **"My exam might be in April."** (clarifies) · **"My API key is sk-…"** (blocked) · **"Explain the offside rule"** (refused). Open **Proof** to see all 37 checks.
+11. Try **"Delete my study preferences."** (keeps exam + weak area) · **"My exam might be in April."** (clarifies) · **"My API key is sk-…"** (blocked) · **"Explain the offside rule"** (refused). Open **Proof** to see all 39 checks.
 12. Click **New learner**, enter any id (e.g. `judge`), confirm the fresh identity starts with empty memory. Say **"Hi, I'm Ada."** → name stored; then **"Hi, I'm Chidi."** → guarded.
 
 ## Project structure
@@ -163,7 +168,7 @@ src/
   llm.ts           Ollama / OpenAI-compatible client, grounding verifier, polish step
 public/            index.html · styles.css · app.js · fonts/
 scripts/
-  eval.ts          proof suite (37 checks → data/proof.json, docs/EVALS.md)
+  eval.ts          proof suite (39 checks → data/proof.json, docs/EVALS.md)
   futureagi_evidence.ts  builds a real Memento transcript as Agent Learning Kit task evidence
   shots.py         Playwright screenshots of the walkthrough
 evals/futureagi/   evidence, config, Agent Learning Kit artifact + markdown report
@@ -185,7 +190,7 @@ docs/              screenshots, EVALS.md, SUBMISSION.md, YOUTUBE_DESCRIPTION.md
 - **Cross-session memory uses one `FileMemoryStore` file** with `user` scope + `ownerId` isolation. Omega Memory supports
   Postgres/Qdrant/Redis/… backends unchanged if this were a hosted product.
 - **In-app trace is not a Future AGI platform trace upload** (platform access was waitlisted) — see the Future AGI section.
-- **The 37-check suite and the one-case Agent Learning Kit artifact are our own evaluations**, not third-party benchmarks.
+- **The 39-check suite and the one-case Agent Learning Kit artifact are our own evaluations**, not third-party benchmarks.
 
 ## Licence
 

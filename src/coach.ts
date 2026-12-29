@@ -6,14 +6,15 @@
  * deterministic verifier → reply + citations + trace.
  *
  * The LLM can only rephrase a draft that was already built from stored records and verified
- * question-bank content. Every number/date/month in its rewrite is checked against the draft.
+ * question-bank content. Every number/date/month and every content word in its rewrite is
+ * checked against the draft (stemmed); ungrounded additions are rejected and the draft ships.
  */
 import fs from "node:fs";
 import path from "node:path";
 import {
   DATA_DIR, activityFor, clearActivity, citationOf, daysUntil, extractDates, forgetEverything, forgetFacts,
-  formatExamDate, getFact, listFacts, logBlocked, parseExamDate, recall, resolveForgetTargets, screenSecret,
-  titleCase, upsertFact,
+  formatExamDate, getFact, listFacts, logBlocked, parseExamDate, recall, redactSecrets, resolveForgetTargets,
+  screenSecret, titleCase, upsertFact,
 } from "./memory.ts";
 import type { ActivityEntry, Citation, Fact, FactKey } from "./memory.ts";
 import { DOMAINS, DOMAIN_BY_ID, QUESTIONS, questionById, resolveArea } from "./quizbank.ts";
@@ -399,11 +400,13 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
   const userId = args.userId.trim() || "learner";
   const sessionId = args.sessionId || "default";
   const message = args.message.trim();
+  // Screen secrets BEFORE anything is persisted: traces and session history only ever see the redacted text.
+  const safeMessage = redactSecrets(message);
   const session = getSession(userId, sessionId);
   const trace: Trace = {
     turnId: `turn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     at: new Date().toISOString(),
-    user: message,
+    user: safeMessage,
     intent: "unknown",
     steps: [],
     ms: 0,
@@ -411,7 +414,7 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
   const step = (s: TraceStep) => {
     trace.steps.push(s);
   };
-  session.messages.push({ role: "user", content: message, at: new Date().toISOString() });
+  session.messages.push({ role: "user", content: safeMessage, at: new Date().toISOString() });
 
   const intent = parseIntent(message, !!session.activeQuiz);
   trace.intent = intent.type;
@@ -855,14 +858,25 @@ export async function handleTurn(args: { userId: string; sessionId: string; mess
       }
     }
   } catch (e: any) {
-    reply.text = "Something went wrong on my side, so I'm not going to pretend I answered. Please try that again.";
-    step({ kind: "error", label: "turn failed", detail: String(e?.message ?? e).slice(0, 200), ok: false });
+    if (e?.code === "DELETION_UNVERIFIED") {
+      const removed: Fact[] = e.removed ?? [];
+      const failed: Fact[] = e.failed ?? [];
+      doPolish = false;
+      reply.text = failed.length
+        ? `I couldn't verify that ${failed.map((f) => f.label).join(", ")} ${failed.length === 1 ? "was" : "were"} erased, so I won't claim ${failed.length === 1 ? "it is" : "they are"} gone.${removed.length ? ` Verified as removed: ${removed.map((f) => f.label).join(", ")}.` : ""} ${failed.length === 1 ? "It may still be stored — please try again." : "They may still be stored — please try again."}`
+        : "I couldn't verify the deletion, so I won't claim it was erased. Please try again.";
+      reply.memoryChanged = removed.length > 0;
+      step({ kind: "error", label: "deletion not verified", detail: `removed=${removed.length} · unverified=${failed.length}`, ok: false });
+    } else {
+      reply.text = "Something went wrong on my side, so I'm not going to pretend I answered. Please try that again.";
+      step({ kind: "error", label: "turn failed", detail: String(e?.message ?? e).slice(0, 200), ok: false });
+    }
   }
 
   // LLM polish + deterministic verifier (conversational replies only; quiz text stays verbatim)
   if (doPolish && reply.text && !reply.quiz && !reply.quizResult) {
     const factsUsed = reply.citations.map((c) => ({ label: c.label, display: c.display, content: c.content }));
-    const polish = await polishGrounded({ draft: reply.text, facts: factsUsed, userMessage: message });
+    const polish = await polishGrounded({ draft: reply.text, facts: factsUsed, userMessage: safeMessage });
     reply.llm = polish.llm;
     step({
       kind: "llm.polish",

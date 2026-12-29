@@ -36,7 +36,7 @@
     {
       "role": "tool",
       "tool_call_id": "call_2",
-      "content": "ok: exam_date = 2027-01-20 · rev 1 (mem_5c6d2c32-dea0-46e4-8474-3db6514bfe8e)"
+      "content": "ok: exam_date = 2027-01-20 · rev 1 (mem_0669f16a-1c8e-45d7-9da5-8b280c17444a)"
     },
     {
       "role": "user",
@@ -126,7 +126,7 @@
     {
       "role": "tool",
       "tool_call_id": "call_7",
-      "content": "ok: exam_date = 2027-03-05 · rev 2 (mem_68b614c9-9cc9-4bcc-8026-bacbb767323a)"
+      "content": "ok: exam_date = 2027-03-05 · rev 2 (mem_eeb92af4-7517-42b0-84d8-47d3297b31bc)"
     },
     {
       "role": "user",
@@ -246,7 +246,7 @@
     },
     {
       "role": "assistant",
-      "content": "Forgotten: Exam date (5 Mar 2027). I deleted 1 record through Omega Memory's verifiable delete (receipt 68b614c9…, sha256 730e0fc11c48…). It's gone from any new session.",
+      "content": "Forgotten: Exam date (5 Mar 2027). I deleted 1 record through Omega Memory's verifiable delete (receipt eeb92af4…, sha256 4f098dae1184…). It's gone from any new session.",
       "tool_calls": [
         {
           "id": "call_14",
@@ -356,7 +356,7 @@
       "arguments": {
         "op": "put"
       },
-      "result": "exam_date = 2027-01-20 · rev 1 (mem_5c6d2c32-dea0-46e4-8474-3db6514bfe8e)"
+      "result": "exam_date = 2027-01-20 · rev 1 (mem_0669f16a-1c8e-45d7-9da5-8b280c17444a)"
     },
     {
       "id": "call_3",
@@ -396,7 +396,7 @@
       "arguments": {
         "op": "supersede"
       },
-      "result": "exam_date = 2027-03-05 · rev 2 (mem_68b614c9-9cc9-4bcc-8026-bacbb767323a)"
+      "result": "exam_date = 2027-03-05 · rev 2 (mem_eeb92af4-7517-42b0-84d8-47d3297b31bc)"
     },
     {
       "id": "call_8",
