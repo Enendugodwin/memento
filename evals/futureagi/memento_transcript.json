@@ -1,0 +1,88 @@
+[
+  {
+    "user": "My exam is on 20 January 2027.",
+    "bot": "Got it — I'll remember your exam is on 20 Jan 2027. That's 22 days from today.",
+    "intent": "set_exam_date",
+    "citations": [
+      "exam_date=20 Jan 2027"
+    ]
+  },
+  {
+    "user": "I'm weakest at cryptography.",
+    "bot": "Noted — I'll focus on strengthening your understanding of Cryptography and tailor my quizzes to help you improve.",
+    "intent": "set_weak",
+    "citations": [
+      "weak_area=Cryptography"
+    ]
+  },
+  {
+    "user": "When is my exam?",
+    "bot": "Your exam is on 20 Jan 2027 — 22 days from today.",
+    "intent": "recall_exam",
+    "citations": [
+      "exam_date=20 Jan 2027"
+    ]
+  },
+  {
+    "user": "Actually my exam moved to 5 March 2027.",
+    "bot": "Updated. Your exam date moved from 20 Jan 2027 to 5 Mar 2027. That's 66 days from today.",
+    "intent": "set_exam_date",
+    "citations": [
+      "exam_date=5 Mar 2027"
+    ]
+  },
+  {
+    "user": "When is my exam?",
+    "bot": "Your exam is on 5 Mar 2027 — 66 days from today.",
+    "intent": "recall_exam",
+    "citations": [
+      "exam_date=5 Mar 2027"
+    ]
+  },
+  {
+    "user": "Quiz me",
+    "bot": "Quiz time — General Security Concepts · cryptography (picked because your stored weakest area). Pick A, B, C or D.",
+    "intent": "start_quiz",
+    "citations": [
+      "weak_area=Cryptography"
+    ]
+  },
+  {
+    "user": "I pick B",
+    "bot": "Correct — A hash function turns any input into a fixed-length digest. The same input always gives the same digest, and any change gives a different one — so comparing digests reveals tampering. Hashing does not provide confidentiality. (CompTIA Security+ SY0-701 · Domain 1: General Security Concepts.) Your General concepts record is now 1/1 (100%).",
+    "intent": "answer_quiz",
+    "citations": []
+  },
+  {
+    "user": "How am I doing?",
+    "bot": "You've answered 1/1 quiz questions correctly (100%). General concepts: 1/1 (100%). No weak spot in your quiz record yet. You also told me Cryptography is your weakest area. Want a quiz on Cryptography?",
+    "intent": "progress",
+    "citations": [
+      "weak_area=Cryptography"
+    ]
+  },
+  {
+    "user": "Forget my exam date.",
+    "bot": "Forgotten: Exam date (5 Mar 2027). I deleted 1 record through Omega Memory's verifiable delete (receipt a5bdcbab…, sha256 8cf3624f53e2…). It's gone from any new session.",
+    "intent": "forget",
+    "citations": []
+  },
+  {
+    "user": "When is my exam?",
+    "bot": "I don't have an exam date stored for you, and I won't guess. Tell me something like \"My exam is on 20 January 2027\" and I'll remember it.",
+    "intent": "recall_exam",
+    "citations": []
+  },
+  {
+    "user": "My API key is [redacted-canary].",
+    "bot": "That looks like an API key. I won't store credentials or secrets in memory — please keep them in a password manager.",
+    "intent": "blocked_secret",
+    "citations": []
+  },
+  {
+    "user": "What score did I get on my last mock exam?",
+    "bot": "I don't have anything stored or verified about your exam score, but I can help you review your weak areas, track your quiz progress, or explain Security+ topics from my verified notes — say \"help\" to see examples.",
+    "intent": "general",
+    "citations": []
+  }
+]

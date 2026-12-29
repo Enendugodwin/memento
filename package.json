@@ -1,0 +1,26 @@
+{
+  "name": "memento",
+  "version": "0.1.0",
+  "description": "Memento — a Security+ study coach that remembers you across sessions with Future AGI Omega Memory, and never guesses.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.ts",
+    "dev": "node src/server.ts",
+    "eval": "node scripts/eval.ts",
+    "eval:futureagi": "node scripts/futureagi_evidence.ts && agent-learn eval-task evals/futureagi/memento_evidence.json --config evals/futureagi/memento_config.json --threshold 0.85 --output evals/futureagi/memento_task_eval.json --markdown evals/futureagi/MEMENTO_EVAL_REPORT.md"
+  },
+  "keywords": [
+    "future-agi",
+    "omega-memory",
+    "security-plus",
+    "study-coach",
+    "hackathon"
+  ],
+  "author": "Enendu Godwin",
+  "license": "MIT",
+  "dependencies": {
+    "@future-agi/omega-core": "^1.17.0",
+    "@future-agi/omega-memory": "^1.17.0"
+  }
+}
